@@ -1,0 +1,52 @@
+# Render Blueprint for BrandSight. Create it from the Render dashboard:
+# New > Blueprint > connect the GitHub repo > Render reads this file.
+# Values marked `sync: false` are secrets or account-specific: Render
+# prompts for each one at creation time and they are never stored in git.
+services:
+  - type: web
+    # The service name becomes the free URL: https://<name>.onrender.com.
+    # Names are globally unique; if this one is taken Render appends a
+    # suffix, in which case NEXT_PUBLIC_APP_URL below must be set to the
+    # real URL and the service redeployed once (it is baked in at build).
+    name: blitz-brandsight
+    runtime: node
+    plan: starter
+    # A service's region cannot be changed after creation. Pick the one
+    # closest to your Supabase project (Supabase dashboard > Project
+    # Settings > General shows its region), then uncomment, e.g.:
+    # region: frankfurt
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      # --- Required, set by you at creation ---------------------------
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: NEXT_PUBLIC_APP_URL
+        sync: false
+      - key: ADMIN_EMAILS
+        sync: false
+      # --- Sensible defaults, change later in the dashboard -----------
+      - key: OPENAI_MODEL
+        value: gpt-5.6-luna
+      - key: STORAGE_BUCKET_NAME
+        value: brand-assets
+      # Starting point for a 0.5 CPU / 512 MB instance, not a measured
+      # ceiling. Raise only after watching memory under real load.
+      - key: MAX_CONCURRENT_AUDITS
+        value: "2"
+      - key: MAX_FREE_QUICK_AUDITS_PER_ACCOUNT
+        value: "5"
+      - key: MAX_FREE_DEEP_AUDITS_PER_ACCOUNT
+        value: "2"
+      # Optional extras to add later in the dashboard once you have them:
+      # RESEND_API_KEY, LEAD_NOTIFICATION_EMAIL, TURNSTILE_SECRET_KEY,
+      # NEXT_PUBLIC_TURNSTILE_SITE_KEY, OPENAI_INPUT_PRICE_PER_1M,
+      # OPENAI_OUTPUT_PRICE_PER_1M (see .env.example for what each does).
