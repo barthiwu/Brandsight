@@ -118,6 +118,14 @@ export async function signInAction(_prev: AuthActionState, formData: FormData): 
     if (error.code === "email_not_confirmed") {
       return { error: "Please confirm your email before signing in.", needsConfirmation: true, submittedEmail: parsed.data.email };
     }
+    // Every non-"email_not_confirmed" error was previously collapsed into
+    // the same generic copy with nothing logged — including errors that
+    // have nothing to do with a wrong password (a misconfigured Supabase
+    // key, a paused project, a network error to Supabase). Logging the
+    // real code/status here costs nothing (server-side only, never shown
+    // to the user) and turns "why does it say wrong password?" from a
+    // guessing game into something checkable in the server logs.
+    console.error("[signInAction] sign-in failed", { code: error.code, status: error.status, message: error.message });
     return { error: "Incorrect email or password." };
   }
 
