@@ -10,15 +10,17 @@ services:
     # real URL and the service redeployed once (it is baked in at build).
     name: blitz-brandsight
     runtime: node
-    plan: starter
-    # A service's region cannot be changed after creation. Pick the one
-    # closest to your Supabase project (Supabase dashboard > Project
-    # Settings > General shows its region), then uncomment, e.g.:
-    # region: frankfurt
+    # 0.5 CPU / 512 MB, $7/month. Render identifies plans by size.
+    plan: 0.5c-512mb
+    # A service's region cannot be changed after creation. The Supabase
+    # project is in Ireland and Render has no Ireland region, so Frankfurt
+    # is the nearest one.
+    region: frankfurt
     buildCommand: npm ci && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
-    autoDeploy: true
+    # Redeploy on every push to the linked branch.
+    autoDeployTrigger: commit
     envVars:
       # --- Required, set by you at creation ---------------------------
       - key: NEXT_PUBLIC_SUPABASE_URL
