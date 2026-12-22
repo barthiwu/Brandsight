@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { withUsageTracking } from "@/lib/ai/usageTracking";
 import { estimateCostUsd } from "@/lib/ai/costEstimate";
 import { notifyAdminOfPipelineFailure } from "@/lib/notifications/adminAlert";
+import { touchProcessingHeartbeat } from "@/lib/audits/staleSweep";
 import { gatherAuditContext, buildEvidenceRows } from "./context";
 import { labelEvidenceRows, resolveEvidenceRefs } from "./evidenceLinking";
 import { analyzeAuditAssets } from "./assetPipeline";
@@ -42,9 +43,25 @@ export async function runAuditPipeline(auditId: string): Promise<void> {
   // every stage function's signature.
   const { usage } = await withUsageTracking(async () => {
   try {
+    // A retry (or a run revived after a stale sweep) starts from a clean
+    // slate: evidence, findings and recommendations are plain INSERTs
+    // below, so without this a second run would stack duplicates on top
+    // of whatever a half-finished earlier run already wrote. Recommendations
+    // go first because they reference findings. Dimensions and the action
+    // plan are upserted, so they need no clearing.
+    for (const table of ["audit_recommendations", "audit_findings", "audit_evidence"] as const) {
+      const { error: clearError } = await supabase.from(table).delete().eq("audit_id", auditId);
+      if (clearError) throw new Error(`Could not clear previous results (${table}): ${clearError.message}`);
+    }
+
+    // Heartbeat between stages so "stale" means "no progress", not "long
+    // run" — see staleSweep.ts.
+    const beat = () => touchProcessingHeartbeat(supabase, auditId);
+
     // --- Gather + Stage 1 (Normalize) + Stage 2 (Evidence, deterministic) ---
     const ctx = await gatherAuditContext(auditId);
     const normalized = await runNormalizeStage(ctx);
+    await beat();
 
     // Real per-asset vision/document analysis (hardening pass Known Issue
     // #1) — a genuine OpenAI call per uploaded asset, run before Stage 3 so
@@ -52,6 +69,7 @@ export async function runAuditPipeline(auditId: string): Promise<void> {
     // file-name list. Best-effort: a failure on one asset yields honest
     // "unavailable" evidence for that asset alone (see assetPipeline.ts).
     const assetEvidenceRows = await analyzeAuditAssets(ctx.assets);
+    await beat();
     // Keyed by asset.id, not file_name — file_name has no uniqueness
     // constraint (a user re-uploading a same-named file is normal), so
     // keying this by name let two same-named assets silently collide
@@ -62,6 +80,7 @@ export async function runAuditPipeline(auditId: string): Promise<void> {
     // audits; records user-provided name/notes only for Quick — see
     // competitorPipeline.ts for the Known Issue #6 rationale).
     const competitorEvidenceRows = await gatherCompetitorEvidence(ctx.competitors, ctx.audit.audit_type);
+    await beat();
     const competitorEvidenceLines = competitorEvidenceRows.map((r) => r.content ?? "").filter(Boolean);
 
     const evidenceRows = [...buildEvidenceRows(ctx), ...assetEvidenceRows, ...competitorEvidenceRows];
@@ -80,6 +99,7 @@ export async function runAuditPipeline(auditId: string): Promise<void> {
 
     // --- Stage 3: Dimension analysis ---
     const dimensionAnalyses = await runDimensionAnalysisStage(ctx, normalized, assetAnalysisByAssetId, competitorEvidenceLines);
+    await beat();
 
     const dimensionScores: Partial<Record<DimensionKey, number | null>> = {};
     const dimensionConfidences: ConfidenceLevel[] = [];
@@ -106,6 +126,7 @@ export async function runAuditPipeline(auditId: string): Promise<void> {
 
     // --- Stage 4: Findings ---
     const findings = await runFindingsStage(dimensionAnalyses, labeledEvidence);
+    await beat();
     const findingIds = findings.map(() => randomUUID());
     const findingRows = findings.map((f, i) => ({
       id: findingIds[i],
@@ -129,6 +150,7 @@ export async function runAuditPipeline(auditId: string): Promise<void> {
 
     // --- Stage 5: Recommendations ---
     const recommendations = await runRecommendationsStage(findings);
+    await beat();
     const recommendationRows = recommendations.map((r) => {
       const linkedFinding = r.findingIndex !== null ? findings[r.findingIndex] : null;
       return {
@@ -182,6 +204,7 @@ export async function runAuditPipeline(auditId: string): Promise<void> {
 
     // --- Stage 8: 30-day action plan ---
     const actionPlan = await runActionPlanStage(rankedRecommendations.slice(0, 12));
+    await beat();
     await supabase.from("audit_action_plans").upsert(
       {
         audit_id: auditId,

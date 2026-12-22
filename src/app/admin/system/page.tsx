@@ -3,6 +3,9 @@ import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { isThinContent } from "@/lib/evidence/websiteFetcher";
 import { estimateCostUsd } from "@/lib/ai/costEstimate";
 import { getModelStatus } from "@/lib/ai/modelRegistry";
+import { sweepStaleAudits } from "@/lib/audits/staleSweep";
+import { DISPLAY_CURRENCIES, convertFromUsd, formatMoney } from "@/lib/currency";
+import { getDisplayRates } from "@/lib/fx/rates";
 import { ModelManagementCard } from "@/components/admin/ModelManagementCard";
 
 export const metadata = { title: "Admin — System" };
@@ -19,6 +22,9 @@ const MAX_CONCURRENT_AUDITS = Number(process.env.MAX_CONCURRENT_AUDITS ?? 3);
 // body itself pure and sidesteps the false positive.
 async function loadSystemStats() {
   const supabase = createAdminClient();
+  // Sweep first so the processing/capacity gauge and failed list below
+  // reflect reality rather than audits whose run already died.
+  await sweepStaleAudits(supabase);
   const oneHourAgo = new Date(Date.now() - 3600_000).toISOString();
   const oneDayAgo = new Date(Date.now() - 86_400_000).toISOString();
 
@@ -125,6 +131,7 @@ export default async function AdminSystemPage() {
     fetchedWebsiteCount,
   } = await loadSystemStats();
   const modelStatus = await getModelStatus();
+  const fx = costPricingConfigured ? await getDisplayRates() : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -218,10 +225,49 @@ export default async function AdminSystemPage() {
             <div>
               <p className="text-xs text-(--color-text-secondary)">Estimated cost</p>
               <p className="mt-1 text-xl font-semibold text-(--color-text)">
-                {costPricingConfigured ? `$${usage24h.estimatedCostUsd.toFixed(2)}` : "Not configured"}
+                {costPricingConfigured ? formatMoney(usage24h.estimatedCostUsd, "USD") : "Not configured"}
               </p>
             </div>
           </div>
+          {costPricingConfigured && (
+            <div className="mt-4 border-t border-(--color-border) pt-4">
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                {DISPLAY_CURRENCIES.map((code) => (
+                  <div key={code}>
+                    <p className="text-xs text-(--color-text-secondary)">
+                      {code} · total / per audit
+                    </p>
+                    {code === "USD" || fx ? (
+                      <p className="mt-1 text-sm font-medium text-(--color-text)">
+                        {formatMoney(convertFromUsd(usage24h.estimatedCostUsd, code, fx?.rates ?? { NGN: 0, EUR: 0, GBP: 0 }), code)}
+                        <span className="text-(--color-text-secondary)">
+                          {" / "}
+                          {formatMoney(
+                            convertFromUsd(
+                              usage24h.audits > 0 ? usage24h.estimatedCostUsd / usage24h.audits : 0,
+                              code,
+                              fx?.rates ?? { NGN: 0, EUR: 0, GBP: 0 }
+                            ),
+                            code
+                          )}
+                        </span>
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-sm text-(--color-text-secondary)">Rate unavailable</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <p className="mt-3 text-xs text-(--color-text-secondary)">
+                OpenAI bills in USD, so the USD figure is the real one. Other currencies are estimates
+                {fx
+                  ? fx.source === "configured"
+                    ? " at the rates set in FX_*_PER_USD."
+                    : ` at ${fx.source === "live" ? "live" : "last-known"} market rates${fx.asOf ? ` (fetched ${fx.asOf.toUTCString()})` : ""}.`
+                  : ". Live rates couldn't be loaded; set FX_NGN_PER_USD, FX_EUR_PER_USD and FX_GBP_PER_USD to show them."}
+              </p>
+            </div>
+          )}
           {!costPricingConfigured && (
             <p className="mt-3 text-xs text-(--color-text-secondary)">
               Set OPENAI_INPUT_PRICE_PER_1M / OPENAI_OUTPUT_PRICE_PER_1M (from your OpenAI billing dashboard — never

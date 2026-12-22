@@ -8,6 +8,7 @@ import { DeleteAuditButton } from "@/components/audit/DeleteAuditButton";
 import { Alert } from "@/components/ui/Alert";
 import { buildAnswersWithBrandPrefill } from "@/lib/questions/prefill";
 import { deleteAuditAction } from "@/lib/actions/audits";
+import { STALE_AUDIT_ERROR, sweepStaleAudits } from "@/lib/audits/staleSweep";
 
 export const dynamic = "force-dynamic";
 
@@ -19,8 +20,19 @@ export default async function AuditPage({ params }: AuditPageProps) {
   const { auditId } = await params;
   const supabase = await createClient();
 
-  const { data: audit } = await supabase.from("audits").select("*").eq("id", auditId).maybeSingle();
-  if (!audit) notFound();
+  const { data: fetchedAudit } = await supabase.from("audits").select("*").eq("id", auditId).maybeSingle();
+  if (!fetchedAudit) notFound();
+  let audit = fetchedAudit;
+
+  // A run killed by a restart leaves its audit at "processing" forever.
+  // Sweep stale ones now so the user lands on the Retry screen instead of
+  // an endless spinner (see staleSweep.ts).
+  if (audit.status === "processing") {
+    const swept = await sweepStaleAudits();
+    if (swept.includes(auditId)) {
+      audit = { ...audit, status: "failed", processing_error: STALE_AUDIT_ERROR };
+    }
+  }
 
   if (audit.status === "draft") {
     const [{ data: brand }, { data: responseRows }, { data: competitors }, { data: socials }] = await Promise.all([

@@ -6,6 +6,11 @@ import { createClient } from "@/lib/supabase/client";
 import { LoadingState } from "@/components/ui/Alert";
 
 const POLL_INTERVAL_MS = 4000;
+// Re-render the server page about once a minute while processing. The page
+// sweeps stale audits (see lib/audits/staleSweep.ts), so a run that died
+// from a server restart turns into the Retry screen by itself instead of
+// leaving this spinner up forever.
+const REFRESH_EVERY_N_POLLS = 15;
 
 export function ProcessingView({ auditId }: { auditId: string }) {
   const router = useRouter();
@@ -24,7 +29,10 @@ export function ProcessingView({ auditId }: { auditId: string }) {
     }
 
     const supabase = createClient();
+    let polls = 0;
     const interval = setInterval(async () => {
+      polls += 1;
+      if (polls % REFRESH_EVERY_N_POLLS === 0) router.refresh();
       const { data } = await supabase.from("audits").select("status").eq("id", auditId).maybeSingle();
       if (data?.status === "completed" || data?.status === "failed") {
         clearInterval(interval);

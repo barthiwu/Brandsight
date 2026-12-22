@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { runAuditPipeline } from "@/lib/ai/pipeline/runPipeline";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/security/rateLimit";
 import { notifyAdminOfCapacityOverrun, notifyAdminOfPipelineFailure } from "@/lib/notifications/adminAlert";
+import { sweepStaleAudits } from "@/lib/audits/staleSweep";
 import type { Database } from "@/types/database";
 
 // AI pipeline calls are sequential and can legitimately take a couple of
@@ -120,6 +121,10 @@ export async function POST(_request: Request, { params }: RouteParams) {
   if (!user) {
     return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
   }
+
+  // Free any capacity held by audits whose run died (server restart etc.)
+  // before looking at status or taking a slot — see staleSweep.ts.
+  await sweepStaleAudits();
 
   // Ownership check via the caller's own RLS-scoped client — never trust
   // the auditId alone (spec §75).
