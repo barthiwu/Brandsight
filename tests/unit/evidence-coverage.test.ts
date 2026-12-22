@@ -93,7 +93,7 @@ describe("report coverage and limits", () => {
     const rows = Array.from({ length: 20 }, (_, i) => ({ evidence_status: "unavailable", content: `Item ${i} ${"x".repeat(500)}` }));
     const lines = summarizeEvidenceLimits(rows, 5);
     expect(lines).toHaveLength(5);
-    expect(lines[0].length).toBeLessThanOrEqual(280);
+    expect(lines[0].length).toBeLessThanOrEqual(400);
   });
 });
 
@@ -116,5 +116,73 @@ describe("evidence rules by audit type", () => {
 
   it("a Quick report explains itself in one line instead of listing unread profiles", () => {
     expect(summarizeEvidenceLimits([{ evidence_status: "unavailable", content: "No website URL provided." }], 8, "quick")).toEqual([QUICK_AUDIT_LIMIT]);
+  });
+});
+
+import { attentionFindings } from "@/lib/report/findingsView";
+import { dropBlockedRowsCoveredByScreenshots, type SocialEvidenceRow } from "@/lib/evidence/socialProfileParse";
+
+describe("what needs attention", () => {
+  it("shows weaknesses first, then opportunities, never strengths", () => {
+    const f = (type: "strength" | "weakness" | "opportunity", n: string) => ({ type, n });
+    const out = attentionFindings([f("strength", "s"), f("opportunity", "o1"), f("weakness", "w1"), f("opportunity", "o2")], 5);
+    expect(out.map((x) => x.n)).toEqual(["w1", "o1", "o2"]);
+  });
+
+  it("caps the list and is empty only when there is truly nothing to improve", () => {
+    expect(attentionFindings(Array.from({ length: 9 }, () => ({ type: "weakness" as const })), 5)).toHaveLength(5);
+    expect(attentionFindings([{ type: "strength" as const }])).toEqual([]);
+  });
+});
+
+describe("limits wording and screenshot coverage", () => {
+  const raw = (who: string) =>
+    `Public profile of ${who} on Instagram @x could not be read: Instagram showed a login page instead of the public profile. Nothing about this profile was assumed. Uploading screenshots of the profile page and recent posts is the reliable way to include it.`;
+
+  it("rewrites a blocked-profile row into one short line that is never cut mid-sentence", () => {
+    const [own, rival] = summarizeEvidenceLimits(
+      [
+        { evidence_status: "unavailable", content: raw("the business") },
+        { evidence_status: "unavailable", content: raw('competitor "Rival Co"') },
+      ],
+      8,
+      "deep"
+    );
+    expect(own).toBe("Your Instagram @x profile could not be read directly: the platform blocks automated visitors. Upload screenshots of it to include it.");
+    expect(rival).toContain('Competitor "Rival Co"\'s Instagram');
+    expect(rival.endsWith("…")).toBe(false);
+  });
+
+  it("cuts other long text at a sentence boundary", () => {
+    const text = `${"A full sentence here. ".repeat(30)}`;
+    const [line] = summarizeEvidenceLimits([{ evidence_status: "unavailable", content: text }]);
+    expect(line.length).toBeLessThanOrEqual(400);
+    expect(line.endsWith(".")).toBe(true);
+  });
+
+  const blocked = (kind: "brand" | "competitor", name: string): SocialEvidenceRow => ({
+    dimension: kind === "brand" ? "social" : "competition",
+    source_type: kind === "brand" ? "social" : "competitor",
+    source_reference: "u",
+    content: "x",
+    evidence_status: "unavailable",
+    confidence: "low",
+    owner: { kind, name },
+    blocked: true,
+  });
+
+  it("drops a blocked-profile row when that profile's screenshots were analysed, and keeps the rest", () => {
+    const rows = [blocked("brand", "Blitz"), blocked("competitor", "Creamcity"), blocked("competitor", "Frontline")];
+    const kept = dropBlockedRowsCoveredByScreenshots(rows, [
+      { kind: "social_screenshot", evidence_status: "observed", source_reference: "a.png" },
+      { kind: "competitor_screenshot", evidence_status: "observed", source_reference: "Creamcity" },
+    ]);
+    expect(kept.map((r) => r.owner?.name)).toEqual(["Frontline"]);
+  });
+
+  it("keeps everything when screenshots were unavailable or absent", () => {
+    const rows = [blocked("brand", "Blitz"), blocked("competitor", "Creamcity")];
+    expect(dropBlockedRowsCoveredByScreenshots(rows, [])).toHaveLength(2);
+    expect(dropBlockedRowsCoveredByScreenshots(rows, [{ kind: "social_screenshot", evidence_status: "unavailable", source_reference: "a" }])).toHaveLength(2);
   });
 });

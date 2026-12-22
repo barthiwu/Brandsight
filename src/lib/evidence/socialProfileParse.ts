@@ -369,6 +369,10 @@ export interface SocialEvidenceRow {
   confidence: ConfidenceLevel;
   /** Other dimensions this observed evidence genuinely informs. */
   supports_dimensions?: DimensionKey[];
+  /** Whose profile this is (not stored; used to match against uploaded screenshots). */
+  owner?: { kind: "brand" | "competitor"; name: string };
+  /** True when the profile could not be read at all. */
+  blocked?: boolean;
 }
 
 const fmt = (n: number | null) => (n === null ? null : n.toLocaleString("en-US"));
@@ -393,6 +397,8 @@ export function formatSocialProfileEvidence(
       dimension,
       source_type,
       source_reference: snapshot.url,
+      owner,
+      blocked: true,
       evidence_status: "unavailable",
       confidence: "low",
       content: `Public profile of ${who} on ${label} could not be read: ${snapshot.reason ?? "no data returned"} Nothing about this profile was assumed. Uploading screenshots of the profile page and recent posts is the reliable way to include it.`,
@@ -420,6 +426,7 @@ export function formatSocialProfileEvidence(
     dimension,
     source_type,
     source_reference: snapshot.url,
+    owner,
     evidence_status: "observed",
     confidence: snapshot.status === "read" ? "medium" : "low",
     supports_dimensions: owner.kind === "brand" ? ["messaging"] : undefined,
@@ -470,4 +477,26 @@ export function buildSocialSources(
 /** True when a competitor's website field is actually a social profile link. */
 export function isSocialUrl(url: string | null | undefined): boolean {
   return Boolean(url && resolveSocialTarget(null, url));
+}
+
+
+/**
+ * A profile that could not be read directly is not a gap when the owner
+ * uploaded screenshots of it and those were analysed. Dropping its
+ * "could not be read" row keeps the report from claiming a profile was
+ * unseen when its screenshots were in fact analysed.
+ */
+export function dropBlockedRowsCoveredByScreenshots(
+  socialRows: SocialEvidenceRow[],
+  screenshotRows: { kind: string; evidence_status: string; source_reference: string | null }[]
+): SocialEvidenceRow[] {
+  const ownCovered = screenshotRows.some((r) => r.kind === "social_screenshot" && r.evidence_status === "observed");
+  const competitorsCovered = new Set(
+    screenshotRows.filter((r) => r.kind === "competitor_screenshot" && r.evidence_status === "observed").map((r) => r.source_reference)
+  );
+  return socialRows.filter((row) => {
+    if (!row.blocked || !row.owner) return true;
+    if (row.owner.kind === "brand") return !ownCovered;
+    return !competitorsCovered.has(row.owner.name);
+  });
 }

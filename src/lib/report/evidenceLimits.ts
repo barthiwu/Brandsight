@@ -10,7 +10,7 @@ export interface EvidenceLimitRow {
   content: string | null;
 }
 
-const MAX_LENGTH = 280;
+const MAX_LENGTH = 400;
 
 function tidy(content: string): string {
   if (/does not authenticate against social platform APIs/i.test(content)) {
@@ -26,7 +26,17 @@ function tidy(content: string): string {
     return "No social profiles were provided.";
   }
   const oneLine = content.replace(/\s+/g, " ").trim();
-  return oneLine.length > MAX_LENGTH ? `${oneLine.slice(0, MAX_LENGTH - 1).trimEnd()}…` : oneLine;
+  // "Public profile of <who> on <Platform> @handle could not be read: ..." -> one short line.
+  const profile = oneLine.match(/^Public profile of (.+?) on ([A-Za-z]+(?: @[\w.-]+)?) could not be read/);
+  if (profile) {
+    const who = profile[1] === "the business" ? "Your" : `${profile[1].replace(/^competitor /, "Competitor ")}'s`;
+    return `${who} ${profile[2]} profile could not be read directly: the platform blocks automated visitors. Upload screenshots of it to include it.`;
+  }
+  if (oneLine.length <= MAX_LENGTH) return oneLine;
+  // Cut at a sentence boundary so the actionable part is never sliced mid-word.
+  const cut = oneLine.slice(0, MAX_LENGTH - 1);
+  const lastStop = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("; "));
+  return lastStop > 120 ? cut.slice(0, lastStop + 1) : `${cut.trimEnd()}…`;
 }
 
 export const QUICK_AUDIT_LIMIT =

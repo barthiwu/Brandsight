@@ -8,6 +8,7 @@ import { DimensionCard } from "./DimensionCard";
 import { DeleteAuditButton } from "./DeleteAuditButton";
 import { ALL_DIMENSION_KEYS, DIMENSION_LABELS, getScoreBand } from "@/lib/scoring/dimensions";
 import { rankByPriority } from "@/lib/scoring/priority";
+import { attentionFindings } from "@/lib/report/findingsView";
 import { deleteAuditAction } from "@/lib/actions/audits";
 import { EvidenceLimitsCard } from "./EvidenceLimitsCard";
 import { describeCoverage, summarizeEvidenceLimits } from "@/lib/report/evidenceLimits";
@@ -30,7 +31,7 @@ export async function AuditOverview({ auditId }: { auditId: string }) {
 
   const dimensionByKey = new Map((dimensions ?? []).map((d) => [d.dimension_key, d]));
   const strengths = (findings ?? []).filter((f) => f.type === "strength");
-  const weaknesses = (findings ?? []).filter((f) => f.type === "weakness");
+  const weaknesses = attentionFindings(findings ?? [], 5);
   const topRecommendations = rankByPriority(recommendations ?? []).slice(0, 5);
   const coverage = describeCoverage(dimensions ?? [], DIMENSION_LABELS, ALL_DIMENSION_KEYS);
   const brandName = (brand as unknown as { brands: { name: string } | null } | null)?.brands?.name;

@@ -12,7 +12,7 @@ import { labelEvidenceRows, resolveEvidenceRefs } from "./evidenceLinking";
 import { analyzeAuditAssets } from "./assetPipeline";
 import { gatherCompetitorEvidence } from "./competitorPipeline";
 import { gatherSocialEvidence } from "@/lib/evidence/socialReader";
-import { buildSocialSources } from "@/lib/evidence/socialProfileParse";
+import { buildSocialSources, dropBlockedRowsCoveredByScreenshots } from "@/lib/evidence/socialProfileParse";
 import { runNormalizeStage } from "./stage1-normalize";
 import { runDimensionAnalysisStage } from "./stage3-dimensions";
 import { runFindingsStage } from "./stage4-findings";
@@ -100,10 +100,12 @@ export async function runAuditPipeline(auditId: string): Promise<void> {
     // Read the public pages of the listed social profiles (the business's
     // own and each competitor's). Deep audits only. Platforms often show a
     // login wall; that is recorded honestly as "could not be read".
-    const socialEvidenceRows =
+    const socialEvidenceRows = dropBlockedRowsCoveredByScreenshots(
       ctx.audit.audit_type === "deep"
         ? await gatherSocialEvidence(buildSocialSources(ctx.brand.name, ctx.socialProfiles, ctx.competitors))
-        : [];
+        : [],
+      assetEvidenceRows
+    );
     await beat();
     const socialEvidenceLines = socialEvidenceRows.filter((r) => r.dimension === "social").map((r) => r.content ?? "").filter(Boolean);
     const competitorSocialLines = socialEvidenceRows.filter((r) => r.dimension === "competition").map((r) => r.content ?? "").filter(Boolean);

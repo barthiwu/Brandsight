@@ -4,6 +4,7 @@ import { DIMENSION_LABELS, ALL_DIMENSION_KEYS, getScoreBand } from "@/lib/scorin
 import type { ConfidenceLevel, DimensionKey } from "@/types/database";
 import { normalizeActionPlan } from "@/lib/report/actionPlan";
 import { describeCoverage } from "@/lib/report/evidenceLimits";
+import { attentionFindings } from "@/lib/report/findingsView";
 
 // Brand colors from spec §8, expressed as static hex (react-pdf has no
 // CSS custom property support).
@@ -26,7 +27,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: "row", justifyContent: "space-between", marginBottom: 16, paddingBottom: 8, borderBottom: `1px solid ${COLORS.border}` },
   headerBrand: { fontSize: 10, fontWeight: 700, color: COLORS.navy },
   footer: { position: "absolute", bottom: 24, left: 40, right: 40, flexDirection: "row", justifyContent: "space-between", fontSize: 8, color: COLORS.textSecondary },
-  h1: { fontSize: 18, fontWeight: 700, marginBottom: 10, color: COLORS.navy },
+  h1: { fontSize: 18, fontWeight: 700, marginTop: 18, marginBottom: 10, color: COLORS.navy },
   h2: { fontSize: 13, fontWeight: 700, marginTop: 14, marginBottom: 6, color: COLORS.navy },
   paragraph: { fontSize: 10, lineHeight: 1.5, marginBottom: 8, color: COLORS.text },
   scoreBlock: { alignItems: "center", marginVertical: 16 },
@@ -37,6 +38,7 @@ const styles = StyleSheet.create({
   dimensionScore: { fontSize: 10, fontWeight: 700, color: COLORS.navy },
   dimensionBlock: { paddingVertical: 6, borderBottom: `1px solid ${COLORS.border}` },
   dimensionSummary: { fontSize: 8.5, color: COLORS.textSecondary, marginTop: 3, lineHeight: 1.4 },
+  dimensionMeta: { fontSize: 8, color: COLORS.textSecondary, marginTop: 2, textTransform: "capitalize" },
   findingItem: { marginBottom: 8 },
   planStep: { fontSize: 9, color: COLORS.text, marginTop: 2, marginLeft: 8 },
   planMeta: { fontSize: 8, color: COLORS.textSecondary, marginTop: 3, textTransform: "capitalize" },
@@ -110,7 +112,7 @@ export function AuditReportDocument(props: AuditReportDocumentProps) {
   } = props;
 
   const strengths = findings.filter((f) => f.type === "strength").slice(0, 5);
-  const weaknesses = findings.filter((f) => f.type === "weakness").slice(0, 5);
+  const weaknesses = attentionFindings(findings, 5);
   const dimensionByKey = new Map(dimensions.map((d) => [d.dimension_key, d]));
   const planSections = normalizeActionPlan(actionPlan30Day);
   const coverage = describeCoverage(dimensions, DIMENSION_LABELS, ALL_DIMENSION_KEYS);
@@ -129,7 +131,7 @@ export function AuditReportDocument(props: AuditReportDocumentProps) {
       {/* One flowing body: no forced page breaks, so nothing is left two-thirds empty. */}
       <Page size="A4" style={styles.page}>
         <Header />
-        <Text style={styles.h1}>Executive Summary</Text>
+        <Text style={[styles.h1, { marginTop: 0 }]}>Executive Summary</Text>
         {executiveSummary && <Text style={styles.paragraph}>{executiveSummary}</Text>}
 
         <View style={styles.scoreBlock} wrap={false}>
@@ -149,6 +151,7 @@ export function AuditReportDocument(props: AuditReportDocumentProps) {
                 <Text style={styles.dimensionScore}>{d?.score != null ? `${d.score}/100` : "N/A"}</Text>
               </View>
               {d?.summary ? <Text style={styles.dimensionSummary}>{d.summary}</Text> : null}
+              {d?.score != null ? <Text style={styles.dimensionMeta}>Confidence: {d.confidence}</Text> : null}
             </View>
           );
         })}
@@ -190,27 +193,28 @@ export function AuditReportDocument(props: AuditReportDocumentProps) {
             </Text>
             {planSections.map((section) => (
               <View key={section.key}>
-                <Text style={styles.h2} minPresenceAhead={80}>
-                  {section.label}
-                </Text>
-                {section.items.map((item, i) => (
-                  <View key={i} style={styles.findingItem} wrap={false}>
-                    <Text style={styles.findingTitle}>{item.title}</Text>
-                    {item.whyItMatters ? <Text style={styles.findingDesc}>{item.whyItMatters}</Text> : null}
-                    {item.actionSteps.map((step, j) => (
-                      <Text key={j} style={styles.planStep}>
-                        • {step}
-                      </Text>
-                    ))}
-                    {item.expectedImpact || item.difficulty ? (
-                      <Text style={styles.planMeta}>
-                        {[item.expectedImpact ? `Impact: ${item.expectedImpact}` : null, item.difficulty ? `Difficulty: ${item.difficulty}` : null]
-                          .filter(Boolean)
-                          .join("   ·   ")}
-                      </Text>
-                    ) : null}
-                  </View>
-                ))}
+                {section.items.map((item, i) => {
+                  const itemView = (
+                    <View key={i} style={styles.findingItem} wrap={false}>
+                      {i === 0 ? <Text style={styles.h2}>{section.label}</Text> : null}
+                      <Text style={styles.findingTitle}>{item.title}</Text>
+                      {item.whyItMatters ? <Text style={styles.findingDesc}>{item.whyItMatters}</Text> : null}
+                      {item.actionSteps.map((step, j) => (
+                        <Text key={j} style={styles.planStep}>
+                          • {step}
+                        </Text>
+                      ))}
+                      {item.expectedImpact || item.difficulty ? (
+                        <Text style={styles.planMeta}>
+                          {[item.expectedImpact ? `Impact: ${item.expectedImpact}` : null, item.difficulty ? `Difficulty: ${item.difficulty}` : null]
+                            .filter(Boolean)
+                            .join("   ·   ")}
+                        </Text>
+                      ) : null}
+                    </View>
+                  );
+                  return itemView;
+                })}
               </View>
             ))}
           </>
