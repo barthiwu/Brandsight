@@ -2,15 +2,20 @@
 
 import type { QuestionDefinition } from "@/lib/questions/config";
 import { Input, Textarea, Select } from "@/components/ui/Field";
+import { AgeRangeField } from "./AgeRangeField";
+import { RegionsField } from "./RegionsField";
 
 export function QuestionField({
   question,
   value,
   onChange,
+  answers,
 }: {
   question: QuestionDefinition;
   value: unknown;
   onChange: (value: unknown) => void;
+  /** All current answers; the location picker reads `country` from here. */
+  answers?: Record<string, unknown>;
 }) {
   const common = {
     label: question.label,
@@ -32,6 +37,27 @@ export function QuestionField({
           options={question.options ?? []}
           value={(value as string) ?? ""}
           onChange={(e) => onChange(e.target.value)}
+        />
+      );
+    case "age_range":
+      return (
+        <AgeRangeField
+          label={question.label}
+          description={question.description}
+          required={question.required}
+          value={value}
+          onChange={onChange}
+        />
+      );
+    case "regions":
+      return (
+        <RegionsField
+          label={question.label}
+          description={question.description}
+          required={question.required}
+          country={answers?.country}
+          value={value}
+          onChange={onChange}
         />
       );
     case "number":

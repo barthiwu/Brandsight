@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { GENDER_SKEW_OPTIONS } from "@/lib/questions/config";
+import { parseAgeRange } from "@/lib/questions/audienceFormat";
+import { isValidAssetType } from "@/lib/assets/assetKinds";
 
 // ---------------------------------------------------------------------------
 // Auth
@@ -48,9 +51,22 @@ export const brandAudienceSchema = z.object({
   customer_reason_to_choose: z.string().trim().max(2000).optional().or(z.literal("")),
   differentiator: z.string().trim().max(2000).optional().or(z.literal("")),
   market_segment: z.string().trim().max(300).optional().or(z.literal("")),
-  age_range: z.string().trim().max(100).optional().or(z.literal("")),
-  gender: z.string().trim().max(100).optional().or(z.literal("")),
-  location: z.string().trim().max(200).optional().or(z.literal("")),
+  // Picked in the UI as "25-45" / "25+"; anything else is rejected rather than stored.
+  age_range: z
+    .string()
+    .trim()
+    .max(100)
+    .refine((v) => v === "" || parseAgeRange(v) !== null, "Choose a start and end age.")
+    .optional(),
+  // One of GENDER_SKEW_OPTIONS' keys (or empty).
+  gender: z
+    .string()
+    .trim()
+    .max(100)
+    .refine((v) => v === "" || GENDER_SKEW_OPTIONS.some((o) => o.value === v), "Choose a gender skew from the list.")
+    .optional(),
+  // Comma-joined state/region names; a full Nigerian state list alone is ~330 characters.
+  location: z.string().trim().max(1000).optional().or(z.literal("")),
   income_segment: z.string().trim().max(150).optional().or(z.literal("")),
   customer_type: z.string().trim().max(200).optional().or(z.literal("")),
 });
@@ -192,6 +208,8 @@ export const assetUploadMetaSchema = z.object({
     .int()
     .positive()
     .max(MAX_ASSET_FILE_SIZE_BYTES, "File must be 10MB or smaller"),
+  // brand_asset | social_screenshot | graphic | video_frame:<groupId> (see lib/assets/assetKinds.ts)
+  asset_type: z.string().refine(isValidAssetType, "Unknown upload type").default("brand_asset"),
 });
 
 // ---------------------------------------------------------------------------

@@ -90,7 +90,7 @@ export default async function BrandDetailPage({ params }: BrandPageProps) {
           <CardTitle>Audience</CardTitle>
         </CardHeader>
         <CardBody>
-          <AudienceForm action={upsertBrandAudienceAction.bind(null, brandId)} audience={audience ?? undefined} />
+          <AudienceForm action={upsertBrandAudienceAction.bind(null, brandId)} audience={audience ?? undefined} country={brand.country} />
         </CardBody>
       </Card>
 

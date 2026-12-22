@@ -1,7 +1,11 @@
 "use client";
 
-import { useActionState } from "react";
-import { Input, Textarea } from "@/components/ui/Field";
+import { useActionState, useState } from "react";
+import { Input, Select, Textarea } from "@/components/ui/Field";
+import { AgeRangeField } from "@/components/audit/AgeRangeField";
+import { RegionsField } from "@/components/audit/RegionsField";
+import { GENDER_SKEW_OPTIONS } from "@/lib/questions/config";
+import { parseLocationList } from "@/lib/questions/audienceFormat";
 import { Button } from "@/components/ui/Button";
 import { Alert } from "@/components/ui/Alert";
 import type { Tables } from "@/types/database";
@@ -12,11 +16,16 @@ const initialState: ActionState = {};
 export function AudienceForm({
   action,
   audience,
+  country,
 }: {
   action: (prev: ActionState, formData: FormData) => Promise<ActionState>;
   audience?: Tables<"brand_audience">;
+  /** The brand's country, which decides the list of states/regions offered for Location. */
+  country?: string | null;
 }) {
   const [state, formAction, isPending] = useActionState(action, initialState);
+  const [ageRange, setAgeRange] = useState<string | null>(audience?.age_range ?? null);
+  const [locations, setLocations] = useState<string[]>(parseLocationList(audience?.location));
 
   return (
     <form action={formAction} className="flex flex-col gap-4" noValidate>
@@ -32,9 +41,17 @@ export function AudienceForm({
       />
       <Textarea label="What makes you different?" name="differentiator" defaultValue={audience?.differentiator ?? ""} required />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Input label="Age range" name="age_range" defaultValue={audience?.age_range ?? ""} />
-        <Input label="Gender skew" name="gender" defaultValue={audience?.gender ?? ""} />
-        <Input label="Location" name="location" defaultValue={audience?.location ?? ""} />
+        <AgeRangeField label="Age range" name="age_range" value={ageRange} onChange={setAgeRange} />
+        <Select
+          label="Gender skew"
+          name="gender"
+          placeholder="Select"
+          options={GENDER_SKEW_OPTIONS}
+          defaultValue={GENDER_SKEW_OPTIONS.some((o) => o.value === audience?.gender) ? (audience?.gender ?? "") : ""}
+        />
+        <div className="sm:col-span-2">
+          <RegionsField label="Location" name="location" country={country} value={locations} onChange={setLocations} />
+        </div>
         <Input label="Income segment" name="income_segment" defaultValue={audience?.income_segment ?? ""} />
       </div>
       <Input label="Customer type" name="customer_type" defaultValue={audience?.customer_type ?? ""} />

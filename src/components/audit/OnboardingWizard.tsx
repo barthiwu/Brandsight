@@ -14,7 +14,7 @@ import { Alert } from "@/components/ui/Alert";
 import { Input } from "@/components/ui/Field";
 import { CompetitorsSection } from "@/components/brand/CompetitorsSection";
 import { SocialProfilesSection } from "@/components/brand/SocialProfilesSection";
-import { AssetUploadField } from "./AssetUploadField";
+import { AssetUploadField, type UploadedAsset } from "./AssetUploadField";
 import { saveAuditResponsesAction, submitAuditForProcessingAction, type ActionState } from "@/lib/actions/audits";
 import { updateBrandWebsiteAction, addCompetitorAction, removeCompetitorAction, addSocialProfileAction, removeSocialProfileAction } from "@/lib/actions/brands";
 import type { Tables } from "@/types/database";
@@ -38,6 +38,7 @@ export function OnboardingWizard({
   websiteUrl,
   competitors,
   socialProfiles,
+  assets = [],
 }: {
   auditId: string;
   brandId: string;
@@ -46,6 +47,8 @@ export function OnboardingWizard({
   websiteUrl: string | null;
   competitors: Tables<"competitors">[];
   socialProfiles: Tables<"social_profiles">[];
+  /** Files already uploaded to this draft, so they stay visible (and removable) after a reload. */
+  assets?: UploadedAsset[];
 }) {
   const [stepIndex, setStepIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, unknown>>(initialAnswers);
@@ -177,11 +180,12 @@ export function OnboardingWizard({
               <>
                 <Alert tone="info">
                   Deep audits fetch and analyze your website directly, and do the same for any competitor sites you
-                  list below. Brand assets you upload here get real visual/document analysis, not just a mention in
-                  the report. We do not connect to social media platforms in V1 — social profiles are recorded as
-                  context only, and the report will say so plainly rather than guessing at engagement or content.
+                  list below. Everything you upload below gets real analysis, not just a mention in the report:
+                  brand files, graphics, key frames from your videos, and screenshots of your social profiles. We do
+                  not connect to social media platforms, so for your social presence the audit reads the screenshots
+                  you upload, and the report will say plainly when something can&apos;t be judged from them.
                 </Alert>
-                <AssetUploadField auditId={auditId} />
+                <AssetUploadField auditId={auditId} initialAssets={assets} />
               </>
             )}
           </div>
@@ -190,7 +194,7 @@ export function OnboardingWizard({
         {section !== "competitors" && section !== "digital" && (
           <div className="flex flex-col gap-5">
             {questions.map((q) => (
-              <QuestionField key={q.question_key} question={q} value={answers[q.question_key]} onChange={(v) => handleChange(q, v)} />
+              <QuestionField key={q.question_key} question={q} value={answers[q.question_key]} answers={answers} onChange={(v) => handleChange(q, v)} />
             ))}
           </div>
         )}

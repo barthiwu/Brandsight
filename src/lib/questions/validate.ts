@@ -1,3 +1,4 @@
+import { parseAgeRange } from "./audienceFormat";
 import { AUDIT_QUESTIONS, type QuestionDefinition } from "./config";
 
 /**
@@ -20,6 +21,8 @@ import { AUDIT_QUESTIONS, type QuestionDefinition } from "./config";
 
 const MAX_TEXT_LENGTH = 4000; // guards against pathological input reaching the AI pipeline (spec §43)
 const MAX_SHORT_TEXT_LENGTH = 300;
+const MAX_REGIONS = 60;
+const MAX_REGION_NAME_LENGTH = 100;
 
 export interface ValidationIssue {
   question_key: string;
@@ -77,6 +80,20 @@ function validateAnswerShape(question: QuestionDefinition, value: unknown): stri
       return typeof value === "string" && isValidHttpUrl(value)
         ? null
         : `${question.label} must be a valid http(s) URL.`;
+    case "age_range":
+      return typeof value === "string" && parseAgeRange(value) !== null
+        ? null
+        : `${question.label} must be a start and end age.`;
+    case "regions":
+      // Drafts started before the picker existed hold a comma-separated string; keep those submittable.
+      if (typeof value === "string") {
+        return value.length <= MAX_TEXT_LENGTH ? null : `${question.label} is too long.`;
+      }
+      return Array.isArray(value) &&
+        value.length <= MAX_REGIONS &&
+        value.every((v) => typeof v === "string" && v.trim() !== "" && v.length <= MAX_REGION_NAME_LENGTH)
+        ? null
+        : `${question.label} has an invalid selection.`;
     case "competitor_list":
     case "social_list":
       return Array.isArray(value) ? null : `${question.label} has an invalid value.`;

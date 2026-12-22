@@ -13,7 +13,11 @@ export type QuestionType =
   | "number"
   | "url"
   | "competitor_list"
-  | "social_list";
+  | "social_list"
+  // Picked, not typed: start/end age dropdowns (stored as "25-45" or "25+").
+  | "age_range"
+  // Picked, not typed: states/regions of the business's country (stored as string[]).
+  | "regions";
 
 export interface QuestionOption {
   value: string;
@@ -99,6 +103,16 @@ export const BUDGET_RANGE_OPTIONS: QuestionOption[] = [
   { value: "undisclosed", label: "Prefer not to say" },
 ];
 
+// Gender skew of the customer base, picked from a scale rather than typed.
+export const GENDER_SKEW_OPTIONS: QuestionOption[] = [
+  { value: "mostly_women", label: "Mostly women" },
+  { value: "leans_women", label: "Leans towards women" },
+  { value: "even", label: "Evenly mixed" },
+  { value: "leans_men", label: "Leans towards men" },
+  { value: "mostly_men", label: "Mostly men" },
+  { value: "unsure", label: "Not sure / no clear skew" },
+];
+
 export const TEAM_SIZE_OPTIONS: QuestionOption[] = [
   { value: "solo_founder", label: "Just me (the founder)" },
   { value: "one_person", label: "One dedicated marketing person" },
@@ -128,9 +142,9 @@ export const AUDIT_QUESTIONS: QuestionDefinition[] = [
   { question_key: "customer_problem", section: "audience", label: "What problem do you solve?", type: "textarea", required: true, quickAudit: "required" },
   { question_key: "customer_reason_to_choose", section: "audience", label: "Why do customers choose you?", type: "textarea", required: true, quickAudit: "required" },
   { question_key: "differentiator", section: "audience", label: "What makes you different?", type: "textarea", required: true, quickAudit: "required" },
-  { question_key: "age_range", section: "audience", label: "Customer age range", type: "text", required: false, quickAudit: "optional" },
-  { question_key: "gender", section: "audience", label: "Customer gender skew", type: "text", required: false, quickAudit: "optional" },
-  { question_key: "location", section: "audience", label: "Customer location", type: "text", required: false, quickAudit: "optional" },
+  { question_key: "age_range", section: "audience", label: "Customer age range", description: "Pick the youngest and oldest ages of your typical customers.", type: "age_range", required: false, quickAudit: "optional" },
+  { question_key: "gender", section: "audience", label: "Customer gender skew", type: "select", options: GENDER_SKEW_OPTIONS, required: false, quickAudit: "optional" },
+  { question_key: "location", section: "audience", label: "Customer location", description: "Tick every state or region where your customers are. Pick Nationwide if you serve the whole country.", type: "regions", required: false, quickAudit: "optional" },
   { question_key: "income_segment", section: "audience", label: "Customer income segment", type: "text", required: false, quickAudit: "optional" },
   { question_key: "customer_type", section: "audience", label: "Customer type", description: "e.g. individual consumers, small businesses, enterprises", type: "text", required: false, quickAudit: "optional" },
 

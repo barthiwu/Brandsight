@@ -2,6 +2,10 @@ import { callStructuredStage } from "@/lib/ai/client";
 import { BASE_SYSTEM_RULES, wrapExternalData } from "@/lib/ai/prompts";
 import { NormalizedContextSchema, type NormalizedContext } from "./schemas";
 import type { AuditContext } from "./context";
+import { GENDER_SKEW_OPTIONS } from "@/lib/questions/config";
+import { describeDemographic } from "@/lib/questions/audienceFormat";
+
+const GENDER_LABELS = Object.fromEntries(GENDER_SKEW_OPTIONS.map((o) => [o.value, o.label]));
 
 /** Stage 1 — Normalize: turn raw user input into structured business context. */
 export async function runNormalizeStage(ctx: AuditContext): Promise<NormalizedContext> {
@@ -17,6 +21,9 @@ export async function runNormalizeStage(ctx: AuditContext): Promise<NormalizedCo
     `Ideal customer: ${ctx.audience?.ideal_customer ?? ctx.responses.ideal_customer ?? "(not provided)"}`,
     `Customer problem solved: ${ctx.audience?.customer_problem ?? ctx.responses.customer_problem ?? "(not provided)"}`,
     `Reason customers choose them: ${ctx.audience?.customer_reason_to_choose ?? ctx.responses.customer_reason_to_choose ?? "(not provided)"}`,
+    `Customer age range: ${describeDemographic(ctx.responses.age_range ?? ctx.audience?.age_range) ?? "(not provided)"}`,
+    `Customer gender skew: ${describeDemographic(ctx.responses.gender ?? ctx.audience?.gender, GENDER_LABELS) ?? "(not provided)"}`,
+    `Customer locations: ${describeDemographic(ctx.responses.location ?? ctx.audience?.location) ?? "(not provided)"}`,
     `Stated differentiator: ${ctx.audience?.differentiator ?? ctx.responses.differentiator ?? "(not provided)"}`,
     `Channels used: ${ctx.marketing?.channels?.join(", ") ?? "(not provided)"}`,
     `Posting frequency: ${ctx.marketing?.posting_frequency ?? "(not provided)"}`,
