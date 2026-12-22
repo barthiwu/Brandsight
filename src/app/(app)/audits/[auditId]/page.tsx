@@ -35,11 +35,12 @@ export default async function AuditPage({ params }: AuditPageProps) {
   }
 
   if (audit.status === "draft") {
-    const [{ data: brand }, { data: responseRows }, { data: competitors }, { data: socials }] = await Promise.all([
+    const [{ data: brand }, { data: responseRows }, { data: competitors }, { data: socials }, { data: assetRows }] = await Promise.all([
       supabase.from("brands").select("*").eq("id", audit.brand_id).single(),
       supabase.from("audit_responses").select("question_key, answer").eq("audit_id", auditId),
       supabase.from("competitors").select("*").eq("brand_id", audit.brand_id).order("created_at"),
       supabase.from("social_profiles").select("*").eq("brand_id", audit.brand_id).order("created_at"),
+      supabase.from("audit_assets").select("id, file_name, asset_type").eq("audit_id", auditId).order("created_at"),
     ]);
 
     const savedAnswers: Record<string, unknown> = {};
@@ -66,6 +67,7 @@ export default async function AuditPage({ params }: AuditPageProps) {
           websiteUrl={brand?.website_url ?? null}
           competitors={competitors ?? []}
           socialProfiles={socials ?? []}
+          assets={assetRows ?? []}
         />
       </div>
     );

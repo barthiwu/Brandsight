@@ -6,6 +6,7 @@ import { estimateCostUsd } from "@/lib/ai/costEstimate";
 import { notifyAdminOfPipelineFailure } from "@/lib/notifications/adminAlert";
 import { touchProcessingHeartbeat } from "@/lib/audits/staleSweep";
 import { dedupeFindings } from "./dedupeFindings";
+import { toEvidenceInsertRow } from "./evidenceRows";
 import { gatherAuditContext, buildEvidenceRows } from "./context";
 import { labelEvidenceRows, resolveEvidenceRefs } from "./evidenceLinking";
 import { analyzeAuditAssets } from "./assetPipeline";
@@ -75,7 +76,14 @@ export async function runAuditPipeline(auditId: string): Promise<void> {
     // constraint (a user re-uploading a same-named file is normal), so
     // keying this by name let two same-named assets silently collide
     // into one Map entry (see AssetEvidenceRow.asset_id's doc comment).
-    const assetAnalysisByAssetId = new Map(assetEvidenceRows.map((r) => [r.asset_id, r.content ?? ""]));
+    // A video's frames are analysed together as one unit: the first frame
+    // carries the analysis and the rest map to "" so they aren't listed as
+    // "analysis unavailable" in the prompt.
+    const assetAnalysisByAssetId = new Map<string, string>();
+    for (const r of assetEvidenceRows) {
+      assetAnalysisByAssetId.set(r.asset_id, r.content ?? "");
+      for (const coveredId of r.covered_asset_ids ?? []) assetAnalysisByAssetId.set(coveredId, "");
+    }
 
     // Real competitor evidence (fetches each competitor's site for Deep
     // audits; records user-provided name/notes only for Quick — see
@@ -87,10 +95,18 @@ export async function runAuditPipeline(auditId: string): Promise<void> {
     const evidenceRows = [...buildEvidenceRows(ctx), ...assetEvidenceRows, ...competitorEvidenceRows];
     let insertedEvidence: { id: string; dimension: string; source_type: string; evidence_status: string; content: string | null }[] = [];
     if (evidenceRows.length > 0) {
-      const { data: evidenceData } = await supabase
+      const { data: evidenceData, error: evidenceError } = await supabase
         .from("audit_evidence")
-        .insert(evidenceRows.map((r) => ({ ...r, audit_id: auditId })))
+        .insert(evidenceRows.map((r) => toEvidenceInsertRow(r, auditId)))
         .select("id, dimension, source_type, evidence_status, content");
+      // Never swallow this: a rejected batch means the whole audit loses its
+      // evidence links, which is invisible in the report itself.
+      if (evidenceError) {
+        console.error(`[pipeline] audit ${auditId}: saving evidence failed`, {
+          code: evidenceError.code,
+          message: evidenceError.message,
+        });
+      }
       insertedEvidence = evidenceData ?? [];
     }
     // Labeled ("E1", "E2", ...) so Stage 4 can cite specific evidence rows

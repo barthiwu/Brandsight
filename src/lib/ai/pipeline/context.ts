@@ -2,6 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Tables, DimensionKey, EvidenceStatus, EvidenceSourceType, ConfidenceLevel } from "@/types/database";
 import { fetchWebsiteEvidence, isThinContent } from "@/lib/evidence/websiteFetcher";
+import { parseAssetType } from "@/lib/assets/assetKinds";
 
 /**
  * True when a "fetched" website_sources row is really a near-empty shell
@@ -124,6 +125,10 @@ export async function gatherAuditContext(auditId: string): Promise<AuditContext>
  * what shape they're in, which we already know structurally — the AI's
  * job (Stage 3) is to interpret this evidence, not to re-discover it.
  */
+function hasSocialScreenshots(assets: Tables<"audit_assets">[]): boolean {
+  return assets.some((a) => parseAssetType(a.asset_type).kind === "social_screenshot");
+}
+
 export function buildEvidenceRows(ctx: AuditContext): {
   dimension: DimensionKey;
   source_type: EvidenceSourceType;
@@ -243,11 +248,27 @@ export function buildEvidenceRows(ctx: AuditContext): {
       "provided",
       `Profiles listed: ${ctx.socialProfiles.map((s) => `${s.platform}${s.handle ? ` (${s.handle})` : ""}`).join(", ")}`
     );
+    if (hasSocialScreenshots(ctx.assets)) {
+      add(
+        "social",
+        "user_input",
+        "provided",
+        "The owner uploaded screenshots of their social profiles, analysed separately as observed evidence. BrandSight does not connect to platform APIs, so anything beyond what those screenshots show (posting history, reach, engagement over time) cannot be observed."
+      );
+    } else {
+      add(
+        "social",
+        "social",
+        "unavailable",
+        "BrandSight V1 does not authenticate against social platform APIs, so post content, consistency, and engagement cannot be independently observed."
+      );
+    }
+  } else if (hasSocialScreenshots(ctx.assets)) {
     add(
       "social",
-      "social",
-      "unavailable",
-      "BrandSight V1 does not authenticate against social platform APIs, so post content, consistency, and engagement cannot be independently observed."
+      "user_input",
+      "provided",
+      "No profile handles were listed, but the owner uploaded social profile screenshots, analysed separately as observed evidence."
     );
   } else {
     add("social", "system", "unavailable", "No social profiles provided.");
@@ -351,13 +372,14 @@ export function renderContextForPrompt(
     lines.push(ctx.competitors.map((c) => `${c.name}${c.url ? ` — ${c.url}` : ""}${c.notes ? ` (${c.notes})` : ""} (not fetched)`).join("\n"));
   }
 
-  lines.push(`\n--- Uploaded brand assets ---`);
+  lines.push(`\n--- Uploaded brand assets, social profile screenshots, graphics and video frames ---`);
   if (ctx.assets.length === 0) {
     lines.push("None uploaded.");
   } else if (assetAnalysisByAssetId) {
     lines.push(
       ctx.assets
         .map((a) => assetAnalysisByAssetId.get(a.id) ?? `"${a.file_name}": analysis unavailable.`)
+        .filter((text) => text !== "")
         .join("\n\n")
     );
   } else {

@@ -1,9 +1,22 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Tables, DimensionKey, EvidenceSourceType, EvidenceStatus, ConfidenceLevel } from "@/types/database";
-import { analyzeImageAsset, analyzeDocumentAsset } from "./assetAnalysis";
-import { formatImageAnalysisForEvidence, formatDocumentAnalysisForEvidence } from "./assetAnalysisSchemas";
+import {
+  analyzeImageAsset,
+  analyzeDocumentAsset,
+  analyzeSocialScreenshot,
+  analyzeGraphicAsset,
+  analyzeVideoFrames,
+} from "./assetAnalysis";
+import {
+  formatImageAnalysisForEvidence,
+  formatDocumentAnalysisForEvidence,
+  formatSocialScreenshotForEvidence,
+  formatGraphicForEvidence,
+  formatVideoForEvidence,
+} from "./assetAnalysisSchemas";
 import { matchesDeclaredMimeType } from "@/lib/validation/fileSignature";
+import { dimensionForKind, formatTimestamp, parseFrameFileName, planAnalysisUnits, type AssetKind } from "@/lib/assets/assetKinds";
 
 const STORAGE_BUCKET = process.env.STORAGE_BUCKET_NAME ?? "brand-assets";
 const IMAGE_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
@@ -28,105 +41,198 @@ export interface AssetEvidenceRow {
    * both sides of this join.
    */
   asset_id: string;
+  /**
+   * For a video: ids of the video's OTHER frames, which this one row's
+   * analysis already covers (all frames are analysed together as one unit).
+   */
+  covered_asset_ids?: string[];
+}
+
+type AdminClient = ReturnType<typeof createAdminClient>;
+type Asset = Tables<"audit_assets">;
+
+async function downloadAsset(supabase: AdminClient, asset: Asset): Promise<{ bytes: Uint8Array; base64Data: string }> {
+  const { data: blob, error: downloadError } = await supabase.storage.from(STORAGE_BUCKET).download(asset.storage_path);
+  if (downloadError || !blob) {
+    throw new Error(downloadError?.message ?? "Storage download returned no data.");
+  }
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  return { bytes, base64Data: Buffer.from(bytes).toString("base64") };
+}
+
+function unavailableRow(asset: Asset, kind: AssetKind, content: string): AssetEvidenceRow {
+  return {
+    dimension: dimensionForKind(kind),
+    source_type: "uploaded_asset",
+    source_reference: asset.file_name,
+    asset_id: asset.id,
+    evidence_status: "unavailable",
+    confidence: "low",
+    content,
+  };
+}
+
+async function markStatus(supabase: AdminClient, assetId: string, status: "analyzed" | "failed" | "skipped") {
+  await supabase.from("audit_assets").update({ analysis_status: status }).eq("id", assetId);
+}
+
+/** One image or PDF: brand asset, social screenshot or graphic. */
+async function analyzeSingleAsset(supabase: AdminClient, asset: Asset, kind: AssetKind): Promise<AssetEvidenceRow> {
+  const { bytes, base64Data } = await downloadAsset(supabase, asset);
+
+  // Security fix: mime_type is whatever Content-Type the browser (or
+  // an attacker scripting the upload directly) declared when PUTting
+  // to the signed Storage URL — never checked against the file's
+  // actual bytes until now. Forwarding a mismatched file to OpenAI
+  // mislabeled as something it isn't (e.g. an SVG/HTML/arbitrary
+  // binary declared as image/png) is exactly the gap this closes:
+  // check the real content now that the bytes are in hand, before
+  // branching on the declared type below.
+  if (!matchesDeclaredMimeType(bytes, asset.mime_type)) {
+    await markStatus(supabase, asset.id, "failed");
+    return unavailableRow(
+      asset,
+      kind,
+      `"${asset.file_name}" was declared as ${asset.mime_type} but its actual content doesn't match that file type, so it was not analyzed.`
+    );
+  }
+
+  const dimension = dimensionForKind(kind);
+
+  if (IMAGE_MIME_TYPES.has(asset.mime_type)) {
+    const params = { fileName: asset.file_name, mimeType: asset.mime_type, base64Data };
+    let content: string;
+    let confidence: AssetEvidenceRow["confidence"] = "high";
+    if (kind === "social_screenshot") {
+      content = formatSocialScreenshotForEvidence(asset.file_name, await analyzeSocialScreenshot(params));
+      // A single snapshot the owner chose to share: real, but not a full picture.
+      confidence = "medium";
+    } else if (kind === "graphic") {
+      content = formatGraphicForEvidence(asset.file_name, await analyzeGraphicAsset(params));
+    } else {
+      content = formatImageAnalysisForEvidence(asset.file_name, await analyzeImageAsset(params));
+    }
+    await markStatus(supabase, asset.id, "analyzed");
+    return {
+      dimension,
+      source_type: "uploaded_asset",
+      source_reference: asset.file_name,
+      asset_id: asset.id,
+      evidence_status: "observed",
+      confidence,
+      content,
+    };
+  }
+
+  if (asset.mime_type === "application/pdf") {
+    const analysis = await analyzeDocumentAsset({ fileName: asset.file_name, base64Data });
+    await markStatus(supabase, asset.id, "analyzed");
+    return {
+      dimension,
+      source_type: "uploaded_asset",
+      source_reference: asset.file_name,
+      asset_id: asset.id,
+      evidence_status: "observed",
+      confidence: "medium",
+      content: formatDocumentAnalysisForEvidence(asset.file_name, analysis),
+    };
+  }
+
+  // The DB check constraint on mime_type should make this
+  // unreachable, but never silently drop an asset without recording
+  // something honest about it.
+  await markStatus(supabase, asset.id, "skipped");
+  return unavailableRow(asset, kind, `"${asset.file_name}" has an unsupported file type (${asset.mime_type}) and was not analyzed.`);
+}
+
+/** All frames of one video, analysed together in a single call. */
+async function analyzeVideoUnit(supabase: AdminClient, frames: Asset[]): Promise<AssetEvidenceRow> {
+  const lead = frames[0];
+  const parsedLead = parseFrameFileName(lead.file_name);
+  const videoName = parsedLead?.videoName ?? "video";
+
+  const usable: { asset: Asset; label: string; mimeType: string; base64Data: string }[] = [];
+  for (const asset of frames) {
+    try {
+      const { bytes, base64Data } = await downloadAsset(supabase, asset);
+      if (!matchesDeclaredMimeType(bytes, asset.mime_type)) {
+        await markStatus(supabase, asset.id, "failed");
+        continue;
+      }
+      const parsed = parseFrameFileName(asset.file_name);
+      const label = parsed
+        ? `Frame ${parsed.index} of ${parsed.total} at ${formatTimestamp(parsed.seconds)}`
+        : `Frame ${usable.length + 1}`;
+      usable.push({ asset, label, mimeType: asset.mime_type, base64Data });
+    } catch (err) {
+      console.error(`[pipeline] could not load video frame ${asset.id}`, err);
+      await markStatus(supabase, asset.id, "failed");
+    }
+  }
+
+  if (usable.length === 0) {
+    return {
+      ...unavailableRow(lead, "video_frame", `The frames of video "${videoName}" could not be read, so it was not analyzed.`),
+      covered_asset_ids: frames.slice(1).map((f) => f.id),
+    };
+  }
+
+  const analysis = await analyzeVideoFrames({
+    videoName,
+    frames: usable.map((u) => ({ label: u.label, mimeType: u.mimeType, base64Data: u.base64Data })),
+  });
+  for (const u of usable) await markStatus(supabase, u.asset.id, "analyzed");
+
+  return {
+    dimension: dimensionForKind("video_frame"),
+    source_type: "uploaded_asset",
+    source_reference: videoName,
+    asset_id: lead.id,
+    covered_asset_ids: frames.slice(1).map((f) => f.id),
+    evidence_status: "observed",
+    // Stills only: no audio or motion, so never "high".
+    confidence: "medium",
+    content: formatVideoForEvidence(videoName, usable.length, analysis),
+  };
 }
 
 /**
- * Runs real OpenAI-vision/document analysis on every uploaded brand asset
- * for an audit (hardening pass Known Issue #1), persisting an honest
- * `analysis_status` on each asset and returning evidence rows for the
- * Visual dimension. A failure analyzing one asset (bad download, API
- * error, unsupported type) is recorded as `unavailable` evidence and never
- * blocks the other assets or the rest of the pipeline — asset analysis is
- * a best-effort enrichment, not a hard dependency of audit completion.
+ * Runs real OpenAI-vision/document analysis on every uploaded asset for an
+ * audit (hardening pass Known Issue #1), persisting an honest
+ * `analysis_status` on each asset and returning evidence rows. Each kind is
+ * analysed with its own prompt and filed under the dimension it informs:
+ * brand identity and graphics -> Visual, social screenshots -> Social, and
+ * videos (sampled frames, analysed together) -> Content. A failure analyzing
+ * one asset (bad download, API error, unsupported type) is recorded as
+ * `unavailable` evidence and never blocks the other assets or the rest of
+ * the pipeline — asset analysis is a best-effort enrichment, not a hard
+ * dependency of audit completion.
  */
-export async function analyzeAuditAssets(assets: Tables<"audit_assets">[]): Promise<AssetEvidenceRow[]> {
+export async function analyzeAuditAssets(assets: Asset[]): Promise<AssetEvidenceRow[]> {
   if (assets.length === 0) return [];
 
   const supabase = createAdminClient();
   const evidence: AssetEvidenceRow[] = [];
 
-  for (const asset of assets) {
+  for (const unit of planAnalysisUnits(assets)) {
     try {
-      const { data: blob, error: downloadError } = await supabase.storage.from(STORAGE_BUCKET).download(asset.storage_path);
-      if (downloadError || !blob) {
-        throw new Error(downloadError?.message ?? "Storage download returned no data.");
-      }
-      const bytes = new Uint8Array(await blob.arrayBuffer());
-      const base64Data = Buffer.from(bytes).toString("base64");
-
-      // Security fix: mime_type is whatever Content-Type the browser (or
-      // an attacker scripting the upload directly) declared when PUTting
-      // to the signed Storage URL — never checked against the file's
-      // actual bytes until now. Forwarding a mismatched file to OpenAI
-      // mislabeled as something it isn't (e.g. an SVG/HTML/arbitrary
-      // binary declared as image/png) is exactly the gap this closes:
-      // check the real content now that the bytes are in hand, before
-      // branching on the declared type below.
-      if (!matchesDeclaredMimeType(bytes, asset.mime_type)) {
-        evidence.push({
-          dimension: "visual",
-          source_type: "uploaded_asset",
-          source_reference: asset.file_name,
-          asset_id: asset.id,
-          evidence_status: "unavailable",
-          confidence: "low",
-          content: `"${asset.file_name}" was declared as ${asset.mime_type} but its actual content doesn't match that file type, so it was not analyzed.`,
-        });
-        await supabase.from("audit_assets").update({ analysis_status: "failed" }).eq("id", asset.id);
-        continue;
-      }
-
-      if (IMAGE_MIME_TYPES.has(asset.mime_type)) {
-        const analysis = await analyzeImageAsset({ fileName: asset.file_name, mimeType: asset.mime_type, base64Data });
-        evidence.push({
-          dimension: "visual",
-          source_type: "uploaded_asset",
-          source_reference: asset.file_name,
-          asset_id: asset.id,
-          evidence_status: "observed",
-          confidence: "high",
-          content: formatImageAnalysisForEvidence(asset.file_name, analysis),
-        });
-        await supabase.from("audit_assets").update({ analysis_status: "analyzed" }).eq("id", asset.id);
-      } else if (asset.mime_type === "application/pdf") {
-        const analysis = await analyzeDocumentAsset({ fileName: asset.file_name, base64Data });
-        evidence.push({
-          dimension: "visual",
-          source_type: "uploaded_asset",
-          source_reference: asset.file_name,
-          asset_id: asset.id,
-          evidence_status: "observed",
-          confidence: "medium",
-          content: formatDocumentAnalysisForEvidence(asset.file_name, analysis),
-        });
-        await supabase.from("audit_assets").update({ analysis_status: "analyzed" }).eq("id", asset.id);
+      if (unit.kind === "video_frame") {
+        evidence.push(await analyzeVideoUnit(supabase, unit.assets));
       } else {
-        // The DB check constraint on mime_type should make this
-        // unreachable, but never silently drop an asset without recording
-        // something honest about it.
-        evidence.push({
-          dimension: "visual",
-          source_type: "uploaded_asset",
-          source_reference: asset.file_name,
-          asset_id: asset.id,
-          evidence_status: "unavailable",
-          confidence: "low",
-          content: `"${asset.file_name}" has an unsupported file type (${asset.mime_type}) and was not analyzed.`,
-        });
-        await supabase.from("audit_assets").update({ analysis_status: "skipped" }).eq("id", asset.id);
+        evidence.push(await analyzeSingleAsset(supabase, unit.assets[0], unit.kind));
       }
     } catch (err) {
-      console.error(`[pipeline] asset analysis failed for asset ${asset.id}`, err);
+      console.error(`[pipeline] asset analysis failed for ${unit.kind} ${unit.assets[0].id}`, err);
+      const lead = unit.assets[0];
       evidence.push({
-        dimension: "visual",
-        source_type: "uploaded_asset",
-        source_reference: asset.file_name,
-        asset_id: asset.id,
-        evidence_status: "unavailable",
-        confidence: "low",
-        content: `"${asset.file_name}" could not be analyzed (${err instanceof Error ? err.message : "unknown error"}). Recorded honestly rather than guessed at.`,
+        ...unavailableRow(
+          lead,
+          unit.kind,
+          `"${lead.file_name}" could not be analyzed (${err instanceof Error ? err.message : "unknown error"}). Recorded honestly rather than guessed at.`
+        ),
+        covered_asset_ids: unit.assets.slice(1).map((a) => a.id),
       });
-      await supabase.from("audit_assets").update({ analysis_status: "failed" }).eq("id", asset.id);
+      for (const asset of unit.assets) await markStatus(supabase, asset.id, "failed");
     }
   }
 
