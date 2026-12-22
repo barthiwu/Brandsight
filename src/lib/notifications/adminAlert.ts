@@ -79,3 +79,32 @@ export async function notifyAdminOfCapacityOverrun(auditId: string): Promise<voi
     // Best-effort only — never let an alerting failure affect the caller.
   }
 }
+
+/**
+ * Best-effort alert when the active AI model changes on its own (automatic
+ * upgrade, failover after a model disappeared, or a shutdown warning) — a
+ * change to the model can shift scores and cost, so it should never happen
+ * without the operator being told. Same reuse-Resend, never-throws,
+ * silent-no-op-when-unset pattern as the alerts above; every event is also
+ * always recorded in ai_model_events and shown on /admin/system.
+ */
+export async function notifyAdminOfModelChange(subject: string, lines: string[]): Promise<void> {
+  try {
+    const apiKey = process.env.RESEND_API_KEY;
+    const toEmail = process.env.LEAD_NOTIFICATION_EMAIL;
+    if (!apiKey || !toEmail) return;
+
+    const resend = new Resend(apiKey);
+    const fromEmail = process.env.LEAD_NOTIFICATION_FROM_EMAIL ?? "BrandSight <onboarding@resend.dev>";
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
+
+    await resend.emails.send({
+      from: fromEmail,
+      to: toEmail,
+      subject: `BrandSight: ${subject}`,
+      text: [...lines, "", `Details, rollback and pause controls: ${appUrl}/admin/system`].join("\n"),
+    });
+  } catch {
+    // Best-effort only — never let an alerting failure affect the caller.
+  }
+}

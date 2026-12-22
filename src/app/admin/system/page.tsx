@@ -2,6 +2,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { isThinContent } from "@/lib/evidence/websiteFetcher";
 import { estimateCostUsd } from "@/lib/ai/costEstimate";
+import { getModelStatus } from "@/lib/ai/modelRegistry";
+import { ModelManagementCard } from "@/components/admin/ModelManagementCard";
 
 export const metadata = { title: "Admin — System" };
 export const dynamic = "force-dynamic";
@@ -122,6 +124,7 @@ export default async function AdminSystemPage() {
     thinWebsiteCount,
     fetchedWebsiteCount,
   } = await loadSystemStats();
+  const modelStatus = await getModelStatus();
 
   return (
     <div className="flex flex-col gap-6">
@@ -191,6 +194,8 @@ export default async function AdminSystemPage() {
           </CardBody>
         </Card>
       </div>
+
+      <ModelManagementCard status={modelStatus} />
 
       <Card>
         <CardHeader>

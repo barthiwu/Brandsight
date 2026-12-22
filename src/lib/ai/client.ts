@@ -1,48 +1,15 @@
 import "server-only";
-import OpenAI from "openai";
+import type OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import type { z } from "zod";
 import { recordUsage } from "./usageTracking";
+import { getConfiguredTemperature, getOpenAIClient } from "./openaiClient";
+import { getActiveModel, failoverFromUnavailableModel } from "./modelRegistry";
+import { isModelNotFoundError } from "./modelSelection";
 
-// Sampling temperature is OPT-IN via OPENAI_TEMPERATURE and unset by default.
-// A fixed temperature (0.2) was added earlier to reduce run-to-run score
-// variance, but GPT-5-family / reasoning models reject the parameter
-// outright ("400 Unsupported parameter: 'temperature' is not supported
-// with this model") — found live on the first production audit, where it
-// failed every stage. Sending nothing works on every model; set
-// OPENAI_TEMPERATURE (e.g. 0.2) only when running a model that accepts it.
-function getConfiguredTemperature(): number | undefined {
-  const raw = process.env.OPENAI_TEMPERATURE;
-  if (raw === undefined || raw.trim() === "") return undefined;
-  const value = Number(raw);
-  return Number.isFinite(value) && value >= 0 && value <= 2 ? value : undefined;
-}
+// getOpenAIClient used to live here; re-exported so existing imports keep working.
+export { getOpenAIClient };
 
-let cachedClient: OpenAI | null = null;
-
-export function getOpenAIClient(): OpenAI {
-  if (cachedClient) return cachedClient;
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) {
-    throw new Error("OPENAI_API_KEY is not configured.");
-  }
-  cachedClient = new OpenAI({ apiKey });
-  return cachedClient;
-}
-
-export function getConfiguredModel(): string {
-  // Spec §6: model must be configurable via env, never hard-coded through
-  // the app. The exact best model changes over time — check
-  // platform.openai.com/docs/models when deploying — so only the
-  // fallback default lives here.
-  //
-  // gpt-5.6-luna confirmed live (Sept 2026) against OpenAI's own model
-  // catalog and pricing pages as the current cost-efficient/mini tier
-  // model. The previous fallback, gpt-5.5-mini, no longer exists in the
-  // catalog and every live call to it 404s with "model_not_found" — found
-  // live during E2E testing (see HARDENING_REPORT.md).
-  return process.env.OPENAI_MODEL || "gpt-5.6-luna";
-}
 
 export class AiStageError extends Error {
   constructor(
@@ -80,7 +47,9 @@ export async function callStructuredStage<T>(params: {
   input: string | OpenAI.Responses.ResponseInput;
 }): Promise<T> {
   const client = getOpenAIClient();
-  const model = getConfiguredModel();
+  // The active model lives in the database (see modelRegistry.ts) and can
+  // change between calls, so it is resolved per call, not at import time.
+  let model = await getActiveModel();
   const temperature = getConfiguredTemperature();
 
   let lastError: unknown;
@@ -117,6 +86,16 @@ export async function callStructuredStage<T>(params: {
     } catch (err) {
       lastError = err;
       console.error(`[ai:${params.stage}] attempt ${attempt}/${MAX_ATTEMPTS} failed`, err);
+
+      // The model itself is gone (retired/renamed/not granted): retrying the
+      // same id can't succeed, so move to the fallback model and retry on it.
+      if (isModelNotFoundError(err)) {
+        const fallback = await failoverFromUnavailableModel(model);
+        if (fallback && fallback !== model) {
+          console.error(`[ai:${params.stage}] model ${model} unavailable; failing over to ${fallback}`);
+          model = fallback;
+        }
+      }
       if (attempt < MAX_ATTEMPTS) {
         await sleep(BASE_BACKOFF_MS * 2 ** (attempt - 1));
       }

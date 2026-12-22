@@ -391,6 +391,38 @@ export interface Database {
         Update: never;
         Relationships: [];
       };
+      ai_model_state: {
+        Row: {
+          id: boolean;
+          active_model: string;
+          previous_model: string | null;
+          mode: "auto" | "manual";
+          last_checked_at: string | null;
+          last_check_summary: Record<string, unknown>;
+          updated_at: string;
+        };
+        Insert: Partial<Database["public"]["Tables"]["ai_model_state"]["Row"]> & { active_model: string };
+        Update: Partial<Database["public"]["Tables"]["ai_model_state"]["Row"]>;
+        Relationships: [];
+      };
+      ai_model_events: {
+        Row: {
+          id: number;
+          created_at: string;
+          kind: "switch" | "rollback" | "failover" | "candidate_failed" | "shutdown_warning" | "mode_change" | "env_override";
+          from_model: string | null;
+          to_model: string | null;
+          detail: string | null;
+        };
+        Insert: {
+          kind: Database["public"]["Tables"]["ai_model_events"]["Row"]["kind"];
+          from_model?: string | null;
+          to_model?: string | null;
+          detail?: string | null;
+        };
+        Update: never;
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
