@@ -10,10 +10,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 //     leaks between them — the actual property AsyncLocalStorage exists
 //     to guarantee, worth asserting directly rather than trusting by
 //     construction.
-//  2. callStructuredStage (client.ts) now passes a low, fixed temperature
-//     to every call (previously unset, i.e. the model's default ~1.0 —
-//     see client.ts's comment on why that mattered for score
-//     consistency) and records real per-call token usage from the
+//  2. callStructuredStage (client.ts) sends temperature only when
+//     OPENAI_TEMPERATURE is set (GPT-5-family models reject the parameter,
+//     see client.ts) and records real per-call token usage from the
 //     response, instead of tracking nothing at all.
 
 vi.mock("server-only", () => ({}));
@@ -76,7 +75,8 @@ describe("callStructuredStage — temperature and usage recording", () => {
     process.env.OPENAI_API_KEY = "test-key";
   });
 
-  it("passes a low, fixed temperature on every call", async () => {
+  it("sends no temperature by default (GPT-5-family models reject it)", async () => {
+    delete process.env.OPENAI_TEMPERATURE;
     const { callStructuredStage } = await import("@/lib/ai/client");
     const { z } = await import("zod");
 
@@ -90,10 +90,27 @@ describe("callStructuredStage — temperature and usage recording", () => {
       input: "test",
     });
 
-    expect(mockParse).toHaveBeenCalledWith(expect.objectContaining({ temperature: expect.any(Number) }));
     const [[callArgs]] = mockParse.mock.calls;
-    expect(callArgs.temperature).toBeGreaterThanOrEqual(0);
-    expect(callArgs.temperature).toBeLessThan(1);
+    expect(callArgs).not.toHaveProperty("temperature");
+  });
+
+  it("passes temperature only when OPENAI_TEMPERATURE is set to a valid value", async () => {
+    process.env.OPENAI_TEMPERATURE = "0.2";
+    const { callStructuredStage } = await import("@/lib/ai/client");
+    const { z } = await import("zod");
+
+    mockParse.mockResolvedValue({ output_parsed: { ok: true }, usage: null });
+
+    await callStructuredStage({
+      stage: "normalize",
+      schema: z.object({ ok: z.boolean() }),
+      schemaName: "Test",
+      instructions: "test",
+      input: "test",
+    });
+
+    delete process.env.OPENAI_TEMPERATURE;
+    expect(mockParse).toHaveBeenCalledWith(expect.objectContaining({ temperature: 0.2 }));
   });
 
   it("records real usage from the response when inside a tracked pipeline run", async () => {

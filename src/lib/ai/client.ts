@@ -4,17 +4,19 @@ import { zodTextFormat } from "openai/helpers/zod";
 import type { z } from "zod";
 import { recordUsage } from "./usageTracking";
 
-// No temperature was set at all before this — every stage ran on the
-// model's default sampling (~1.0), so the same business, audited twice
-// with nothing actually changed, could plausibly come back with a
-// different BrandSight Score both times. That's a real trust problem for
-// a product whose whole pitch is "here's your objective score." Low but
-// not zero: 0 occasionally causes degenerate/repetitive output on longer
-// free-form text (the executive summary, recommendation prose), while a
-// low-but-nonzero value meaningfully cuts run-to-run variance without
-// that risk. Applies to every stage uniformly, since scoring
-// consistency matters for all of them, not just the numeric ones.
-const STRUCTURED_OUTPUT_TEMPERATURE = 0.2;
+// Sampling temperature is OPT-IN via OPENAI_TEMPERATURE and unset by default.
+// A fixed temperature (0.2) was added earlier to reduce run-to-run score
+// variance, but GPT-5-family / reasoning models reject the parameter
+// outright ("400 Unsupported parameter: 'temperature' is not supported
+// with this model") — found live on the first production audit, where it
+// failed every stage. Sending nothing works on every model; set
+// OPENAI_TEMPERATURE (e.g. 0.2) only when running a model that accepts it.
+function getConfiguredTemperature(): number | undefined {
+  const raw = process.env.OPENAI_TEMPERATURE;
+  if (raw === undefined || raw.trim() === "") return undefined;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 && value <= 2 ? value : undefined;
+}
 
 let cachedClient: OpenAI | null = null;
 
@@ -79,6 +81,7 @@ export async function callStructuredStage<T>(params: {
 }): Promise<T> {
   const client = getOpenAIClient();
   const model = getConfiguredModel();
+  const temperature = getConfiguredTemperature();
 
   let lastError: unknown;
 
@@ -89,7 +92,7 @@ export async function callStructuredStage<T>(params: {
         instructions: params.instructions,
         input: params.input,
         text: { format: zodTextFormat(params.schema, params.schemaName) },
-        temperature: STRUCTURED_OUTPUT_TEMPERATURE,
+        ...(temperature !== undefined ? { temperature } : {}),
       });
 
       if (response.output_parsed === null) {
