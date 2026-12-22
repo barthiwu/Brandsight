@@ -11,6 +11,7 @@ import {
 const VALID_SUBSCORE = { score: 72, rationale: "Because of X." };
 
 const VALID_IMAGE_ANALYSIS: ImageAssetAnalysis = {
+  assetRole: "brand_identity",
   visualHierarchy: VALID_SUBSCORE,
   typography: VALID_SUBSCORE,
   color: VALID_SUBSCORE,
@@ -24,6 +25,7 @@ const VALID_IMAGE_ANALYSIS: ImageAssetAnalysis = {
 };
 
 const VALID_DOCUMENT_ANALYSIS: DocumentAssetAnalysis = {
+  documentRole: "brand_identity",
   extractedText: "Brand Guidelines\nOur mission is...",
   structureSummary: "A 4-page PDF with a cover, mission statement, and color palette section.",
   brandConsistencyNotes: "Consistent use of the primary color across all sections.",
@@ -60,12 +62,26 @@ describe("DocumentAssetAnalysisSchema", () => {
 
   it("still accepts an honest empty-content report rather than requiring fabricated text", () => {
     const emptyDoc: DocumentAssetAnalysis = {
+      documentRole: "other",
       extractedText: "",
       structureSummary: "This document appears to be a blank or unreadable scan.",
       brandConsistencyNotes: "Not assessable — no readable content.",
       summary: "Could not extract meaningful content from this PDF.",
     };
     expect(DocumentAssetAnalysisSchema.safeParse(emptyDoc).success).toBe(true);
+  });
+});
+
+describe("business documents", () => {
+  it("flags an invoice-type image so it can't pass as marketing evidence", () => {
+    const text = formatImageAnalysisForEvidence("invoice.png", { ...VALID_IMAGE_ANALYSIS, assetRole: "business_document" });
+    expect(text).toContain("operational business document");
+    expect(formatImageAnalysisForEvidence("logo.png", VALID_IMAGE_ANALYSIS)).not.toContain("operational business document");
+  });
+
+  it("flags an invoice-type PDF the same way", () => {
+    const text = formatDocumentAnalysisForEvidence("invoice.pdf", { ...VALID_DOCUMENT_ANALYSIS, documentRole: "business_document" });
+    expect(text).toContain("operational business document");
   });
 });
 

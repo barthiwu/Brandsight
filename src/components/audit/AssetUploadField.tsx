@@ -9,13 +9,13 @@ import { ALLOWED_ASSET_MIME_TYPES, MAX_ASSET_FILE_SIZE_BYTES } from "@/lib/valid
 import {
   DEFAULT_FRAME_COUNT,
   MAX_ASSETS_PER_AUDIT,
+  MAX_SCREENSHOTS_PER_COMPETITOR,
   MAX_VIDEOS_PER_AUDIT,
   MAX_VIDEO_FILE_BYTES,
   buildAssetType,
   frameFileName,
   newVideoGroupId,
   parseAssetType,
-  type AssetKind,
 } from "@/lib/assets/assetKinds";
 import { extractVideoFrames } from "@/lib/assets/videoFrames";
 
@@ -112,7 +112,7 @@ function ImageList({
   onRemove,
 }: {
   assets: UploadedAsset[];
-  kind: Exclude<AssetKind, "video_frame">;
+  kind: "brand_asset" | "social_screenshot" | "graphic";
   busy: boolean;
   onRemove: (ids: string[]) => void;
 }) {
@@ -133,6 +133,74 @@ function ImageList({
           </button>
         </li>
       ))}
+    </ul>
+  );
+}
+
+function CompetitorShots({
+  competitors,
+  assets,
+  disabled,
+  busy,
+  onFiles,
+  onRemove,
+}: {
+  competitors: { id: string; name: string }[];
+  assets: UploadedAsset[];
+  disabled: boolean;
+  busy: boolean;
+  onFiles: (competitorId: string, files: File[]) => void;
+  onRemove: (ids: string[]) => void;
+}) {
+  if (competitors.length === 0) {
+    return (
+      <p className="text-xs text-(--color-text-secondary)">
+        You haven&apos;t added any competitors. Go back to the Competitors step to add one, then return here to upload their screenshots.
+      </p>
+    );
+  }
+  return (
+    <ul className="flex flex-col gap-4">
+      {competitors.map((c) => {
+        const type = buildAssetType("competitor_screenshot", c.id);
+        const shots = assets.filter((a) => a.asset_type === type);
+        const full = shots.length >= MAX_SCREENSHOTS_PER_COMPETITOR;
+        return (
+          <li key={c.id} className="flex flex-col gap-2 rounded-lg border border-(--color-border) p-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="text-sm font-medium text-(--color-text)">{c.name}</span>
+              <span className="text-xs text-(--color-text-secondary)">
+                {shots.length} of {MAX_SCREENSHOTS_PER_COMPETITOR} screenshots
+              </span>
+            </div>
+            <FilePickerButton
+              label={full ? "Limit reached" : "Choose screenshots"}
+              ariaLabel={`Upload screenshots of competitor ${c.name}`}
+              accept="image/png,image/jpeg,image/webp"
+              multiple
+              disabled={disabled || full}
+              onFiles={(files) => onFiles(c.id, files)}
+            />
+            {shots.length > 0 && (
+              <ul className="flex flex-col gap-1 text-xs text-(--color-text-secondary)">
+                {shots.map((a) => (
+                  <li key={a.id} className="flex items-center justify-between gap-3">
+                    <span className="truncate">✓ {a.file_name}</span>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => onRemove([a.id])}
+                      className="shrink-0 font-medium text-(--color-danger) hover:underline disabled:opacity-50"
+                    >
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -176,7 +244,15 @@ function VideoList({
   );
 }
 
-export function AssetUploadField({ auditId, initialAssets = [] }: { auditId: string; initialAssets?: UploadedAsset[] }) {
+export function AssetUploadField({
+  auditId,
+  initialAssets = [],
+  competitors = [],
+}: {
+  auditId: string;
+  initialAssets?: UploadedAsset[];
+  competitors?: { id: string; name: string }[];
+}) {
   const [assets, setAssets] = useState<UploadedAsset[]>(initialAssets);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -213,7 +289,29 @@ export function AssetUploadField({ auditId, initialAssets = [] }: { auditId: str
     return { id: result.assetId, file_name: file.name, asset_type: assetType };
   }
 
-  async function handleImages(files: File[], kind: Exclude<AssetKind, "video_frame">) {
+  async function handleCompetitorShots(competitorId: string, files: File[]) {
+    setError(null);
+    const type = buildAssetType("competitor_screenshot", competitorId);
+    const have = assets.filter((a) => a.asset_type === type).length;
+    const room = MAX_SCREENSHOTS_PER_COMPETITOR - have;
+    if (files.length > room) {
+      setError(`You can add ${room} more screenshot${room === 1 ? "" : "s"} for this competitor (the limit is ${MAX_SCREENSHOTS_PER_COMPETITOR}).`);
+      return;
+    }
+    if (files.length > remaining) {
+      setError(`You can add ${remaining} more file${remaining === 1 ? "" : "s"} (the limit is ${MAX_ASSETS_PER_AUDIT} per audit).`);
+      return;
+    }
+    for (let i = 0; i < files.length; i += 1) {
+      setBusy(`Uploading ${i + 1} of ${files.length}…`);
+      const stored = await uploadOne(files[i], type, false);
+      if (!stored) break;
+      setAssets((prev) => [...prev, stored]);
+    }
+    setBusy(null);
+  }
+
+  async function handleImages(files: File[], kind: "brand_asset" | "social_screenshot" | "graphic") {
     setError(null);
     if (files.length > remaining) {
       setError(`You can add ${remaining} more file${remaining === 1 ? "" : "s"} (the limit is ${MAX_ASSETS_PER_AUDIT} per audit).`);
@@ -302,7 +400,7 @@ export function AssetUploadField({ auditId, initialAssets = [] }: { auditId: str
 
       <Zone
         title="Social profile screenshots"
-        description="Screenshots of your Instagram, TikTok or Facebook profile page and your recent posts grid. The AI reads what is visible: bio, profile completeness, how consistent the grid looks, content mix, and any follower or like counts shown. 2 to 6 screenshots work best."
+        description="The AI reads everything visible: your bio and every word on the page, the posts in your grid one by one, buttons and links, and any follower or like counts shown. Instagram and TikTok don't let us read your profile directly, so these screenshots are how your social presence gets assessed. For each platform, capture: (1) the top of your profile: photo, bio, link, contact buttons, follower numbers; (2) your post grid, scrolled to show about 12 posts; (3) one or two of your best posts with likes and comments showing; (4) your Highlights or pinned posts."
       >
         <FilePickerButton
           label="Choose screenshots"
@@ -328,6 +426,20 @@ export function AssetUploadField({ auditId, initialAssets = [] }: { auditId: str
           onFiles={(f) => void handleImages(f, "graphic")}
         />
         <ImageList assets={assets} kind="graphic" busy={busy !== null} onRemove={(ids) => void removeAssets(ids)} />
+      </Zone>
+
+      <Zone
+        title="Competitor screenshots"
+        description={`Competitors' profiles can't be read directly either, so screenshots are how they get compared. Up to ${MAX_SCREENSHOTS_PER_COMPETITOR} per competitor: the top of their profile, their post grid, and one or two posts. Each competitor is read as one profile.`}
+      >
+        <CompetitorShots
+          competitors={competitors}
+          assets={assets}
+          disabled={disabled}
+          busy={busy !== null}
+          onFiles={(id, files) => void handleCompetitorShots(id, files)}
+          onRemove={(ids) => void removeAssets(ids)}
+        />
       </Zone>
 
       <Zone

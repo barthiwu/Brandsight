@@ -5,7 +5,8 @@ import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { FindingTypeBadge, ConfidenceBadge } from "@/components/ui/Badge";
 import { ScoreDisplay } from "@/components/audit/ScoreDisplay";
 import { LeadCaptureForm } from "@/components/audit/LeadCaptureForm";
-import { DIMENSION_LABELS } from "@/lib/scoring/dimensions";
+import { ALL_DIMENSION_KEYS, DIMENSION_LABELS } from "@/lib/scoring/dimensions";
+import { describeCoverage } from "@/lib/report/evidenceLimits";
 import { getScoreBand } from "@/lib/scoring/dimensions";
 import { normalizeActionPlan } from "@/lib/report/actionPlan";
 import type { ConfidenceLevel, DimensionKey } from "@/types/database";
@@ -45,6 +46,7 @@ export default async function SharedAuditPage({ params }: SharedAuditPageProps) 
 
   const report = data as unknown as SharedReport;
   const actionPlanSections = normalizeActionPlan(report.action_plan?.plan_30_day);
+  const coverage = describeCoverage(report.dimensions, DIMENSION_LABELS, ALL_DIMENSION_KEYS);
 
   return (
     <div className="min-h-screen bg-(--color-bg) px-4 py-10 sm:px-6">
@@ -61,6 +63,7 @@ export default async function SharedAuditPage({ params }: SharedAuditPageProps) 
           score={report.audit.overall_score}
           band={report.audit.overall_score != null ? getScoreBand(report.audit.overall_score) : null}
           confidence={report.audit.overall_confidence ?? undefined}
+          coverageNote={coverage ? `${coverage.line}. Not scored for lack of evidence: ${coverage.unscored.join(", ")}.` : undefined}
         />
 
         {report.audit.executive_summary && (
@@ -110,6 +113,7 @@ export default async function SharedAuditPage({ params }: SharedAuditPageProps) 
           </CardBody>
         </Card>
 
+        {actionPlanSections.length === 0 && (
         <Card>
           <CardHeader>
             <CardTitle>Recommendations</CardTitle>
@@ -127,11 +131,12 @@ export default async function SharedAuditPage({ params }: SharedAuditPageProps) 
             </ol>
           </CardBody>
         </Card>
+        )}
 
         {actionPlanSections.map((section) => (
           <Card key={section.key}>
             <CardHeader>
-              <CardTitle>{section.key === "fixFirst" ? "30-day plan: fix first" : `30-day plan: ${section.label}`}</CardTitle>
+              <CardTitle>{section.key === "fixFirst" ? "Action plan: fix first" : `Action plan: ${section.label}`}</CardTitle>
             </CardHeader>
             <CardBody>
               <ul className="flex flex-col gap-4">

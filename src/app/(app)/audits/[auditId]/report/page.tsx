@@ -9,6 +9,9 @@ import { ShareToggle } from "@/components/audit/ShareToggle";
 import { SelfAuditLeadCTA } from "@/components/audit/SelfAuditLeadCTA";
 import { ALL_DIMENSION_KEYS, DIMENSION_LABELS, getScoreBand } from "@/lib/scoring/dimensions";
 import { rankByPriority } from "@/lib/scoring/priority";
+import { normalizeActionPlan } from "@/lib/report/actionPlan";
+import { describeCoverage, summarizeEvidenceLimits } from "@/lib/report/evidenceLimits";
+import { EvidenceLimitsCard } from "@/components/audit/EvidenceLimitsCard";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +27,7 @@ export default async function ReportPage({ params }: ReportPageProps) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const [{ data: audit }, { data: dimensions }, { data: findings }, { data: recommendations }, { data: share }, { data: evidence }, { data: existingLead }, { data: profile }] =
+  const [{ data: audit }, { data: dimensions }, { data: findings }, { data: recommendations }, { data: share }, { data: evidence }, { data: existingLead }, { data: profile }, { data: planRow }] =
     await Promise.all([
       supabase.from("audits").select("*, brands(name, industry, website_url)").eq("id", auditId).maybeSingle(),
       supabase.from("audit_dimensions").select("*").eq("audit_id", auditId),
@@ -34,6 +37,7 @@ export default async function ReportPage({ params }: ReportPageProps) {
       supabase.from("audit_evidence").select("*").eq("audit_id", auditId),
       supabase.from("leads").select("id").eq("audit_id", auditId).eq("source", "self_audit").maybeSingle(),
       user ? supabase.from("profiles").select("full_name, email").eq("id", user.id).maybeSingle() : Promise.resolve({ data: null }),
+      supabase.from("audit_action_plans").select("plan_30_day").eq("audit_id", auditId).maybeSingle(),
     ]);
 
   if (!audit || audit.status !== "completed") notFound();
@@ -43,6 +47,8 @@ export default async function ReportPage({ params }: ReportPageProps) {
   const rankedRecommendations = rankByPriority(recommendations ?? []);
   // Evidence traceability (hardening pass Known Issue #2) — see the
   // dimension detail page for the full explanation of evidence_ids.
+  const planSections = normalizeActionPlan(planRow?.plan_30_day);
+  const coverage = describeCoverage(dimensions ?? [], DIMENSION_LABELS, ALL_DIMENSION_KEYS);
   const evidenceById = new Map((evidence ?? []).map((e) => [e.id, e]));
 
   return (
@@ -64,6 +70,7 @@ export default async function ReportPage({ params }: ReportPageProps) {
         score={audit.overall_score}
         band={audit.overall_score != null ? getScoreBand(audit.overall_score) : null}
         confidence={audit.overall_confidence ?? undefined}
+        coverageNote={coverage?.line}
       />
 
       {audit.executive_summary && (
@@ -138,23 +145,60 @@ export default async function ReportPage({ params }: ReportPageProps) {
         </CardBody>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Priority recommendations</CardTitle>
-        </CardHeader>
-        <CardBody>
-          <ol className="flex flex-col gap-4">
-            {rankedRecommendations.map((r, i) => (
-              <li key={r.id} className="flex flex-col gap-1">
-                <p className="font-medium text-(--color-text)">
-                  {i + 1}. {r.title}
-                </p>
-                <p className="text-sm text-(--color-text-secondary)">{r.description}</p>
-              </li>
-            ))}
-          </ol>
-        </CardBody>
-      </Card>
+      {/* The plan IS the recommendations (each item has why it matters, the steps and when), so it is shown once, here. */}
+      {planSections.length > 0 ? (
+        planSections.map((section) => (
+          <Card key={section.key}>
+            <CardHeader>
+              <CardTitle>{section.key === "fixFirst" ? "Action plan: fix first" : `Action plan: ${section.label}`}</CardTitle>
+            </CardHeader>
+            <CardBody>
+              <ul className="flex flex-col gap-5">
+                {section.items.map((item, i) => (
+                  <li key={i}>
+                    <p className="font-medium text-(--color-text)">{item.title}</p>
+                    {item.whyItMatters && <p className="text-sm text-(--color-text-secondary)">{item.whyItMatters}</p>}
+                    {item.actionSteps.length > 0 && (
+                      <ul className="mt-1 list-inside list-disc text-sm text-(--color-text)">
+                        {item.actionSteps.map((step, j) => (
+                          <li key={j}>{step}</li>
+                        ))}
+                      </ul>
+                    )}
+                    {(item.expectedImpact || item.difficulty) && (
+                      <p className="mt-1 text-xs capitalize text-(--color-text-secondary)">
+                        {[item.expectedImpact ? `Impact: ${item.expectedImpact}` : null, item.difficulty ? `Difficulty: ${item.difficulty}` : null]
+                          .filter(Boolean)
+                          .join("  ·  ")}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </CardBody>
+          </Card>
+        ))
+      ) : (
+        <Card>
+          <CardHeader>
+            <CardTitle>Recommendations</CardTitle>
+          </CardHeader>
+          <CardBody>
+            <ol className="flex flex-col gap-4">
+              {rankedRecommendations.map((r, i) => (
+                <li key={r.id} className="flex flex-col gap-1">
+                  <p className="font-medium text-(--color-text)">
+                    {i + 1}. {r.title}
+                  </p>
+                  <p className="text-sm text-(--color-text-secondary)">{r.description}</p>
+                </li>
+              ))}
+            </ol>
+          </CardBody>
+        </Card>
+      )}
+
+      <EvidenceLimitsCard lines={summarizeEvidenceLimits(evidence ?? [])} unscored={coverage?.unscored ?? []} />
 
       <div className="flex justify-center">
         <Link href={`/audits/${auditId}/action-plan`} className="font-medium text-(--color-blue) hover:underline">

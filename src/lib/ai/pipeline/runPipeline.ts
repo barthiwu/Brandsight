@@ -11,6 +11,8 @@ import { gatherAuditContext, buildEvidenceRows } from "./context";
 import { labelEvidenceRows, resolveEvidenceRefs } from "./evidenceLinking";
 import { analyzeAuditAssets } from "./assetPipeline";
 import { gatherCompetitorEvidence } from "./competitorPipeline";
+import { gatherSocialEvidence } from "@/lib/evidence/socialReader";
+import { buildSocialSources } from "@/lib/evidence/socialProfileParse";
 import { runNormalizeStage } from "./stage1-normalize";
 import { runDimensionAnalysisStage } from "./stage3-dimensions";
 import { runFindingsStage } from "./stage4-findings";
@@ -19,7 +21,8 @@ import { runExecutiveSummaryStage } from "./stage7-summary";
 import { runActionPlanStage } from "./stage8-actionplan";
 import { computeDimensionScore, computeOverallScore, calculateConfidence, calculateOverallConfidence } from "@/lib/scoring/engine";
 import { computePriorityScore, rankByPriority, rankStrengthsAndWeaknesses } from "@/lib/scoring/priority";
-import { ALL_DIMENSION_KEYS } from "@/lib/scoring/dimensions";
+import { ALL_DIMENSION_KEYS, DIMENSION_LABELS } from "@/lib/scoring/dimensions";
+import { NOT_SCORED_REASON, confidenceCeilingForCoverage, dimensionsToLeaveUnscored } from "@/lib/scoring/coverage";
 import type { DimensionKey, ConfidenceLevel } from "@/types/database";
 
 /**
@@ -70,7 +73,8 @@ export async function runAuditPipeline(auditId: string): Promise<void> {
     // the dimension-scoring model sees actual analysis rather than a bare
     // file-name list. Best-effort: a failure on one asset yields honest
     // "unavailable" evidence for that asset alone (see assetPipeline.ts).
-    const assetEvidenceRows = await analyzeAuditAssets(ctx.assets);
+    const competitorNames = new Map(ctx.competitors.map((c) => [c.id, c.name]));
+    const assetEvidenceRows = await analyzeAuditAssets(ctx.assets, competitorNames);
     await beat();
     // Keyed by asset.id, not file_name — file_name has no uniqueness
     // constraint (a user re-uploading a same-named file is normal), so
@@ -80,19 +84,42 @@ export async function runAuditPipeline(auditId: string): Promise<void> {
     // carries the analysis and the rest map to "" so they aren't listed as
     // "analysis unavailable" in the prompt.
     const assetAnalysisByAssetId = new Map<string, string>();
+    // Competitor screenshot analyses belong under "Competitors" in the
+    // prompt, not under the business's own uploads.
+    const competitorScreenshotLines: string[] = [];
     for (const r of assetEvidenceRows) {
-      assetAnalysisByAssetId.set(r.asset_id, r.content ?? "");
+      if (r.kind === "competitor_screenshot") {
+        assetAnalysisByAssetId.set(r.asset_id, "");
+        if (r.content) competitorScreenshotLines.push(r.content);
+      } else {
+        assetAnalysisByAssetId.set(r.asset_id, r.content ?? "");
+      }
       for (const coveredId of r.covered_asset_ids ?? []) assetAnalysisByAssetId.set(coveredId, "");
     }
+
+    // Read the public pages of the listed social profiles (the business's
+    // own and each competitor's). Deep audits only. Platforms often show a
+    // login wall; that is recorded honestly as "could not be read".
+    const socialEvidenceRows =
+      ctx.audit.audit_type === "deep"
+        ? await gatherSocialEvidence(buildSocialSources(ctx.brand.name, ctx.socialProfiles, ctx.competitors))
+        : [];
+    await beat();
+    const socialEvidenceLines = socialEvidenceRows.filter((r) => r.dimension === "social").map((r) => r.content ?? "").filter(Boolean);
+    const competitorSocialLines = socialEvidenceRows.filter((r) => r.dimension === "competition").map((r) => r.content ?? "").filter(Boolean);
 
     // Real competitor evidence (fetches each competitor's site for Deep
     // audits; records user-provided name/notes only for Quick — see
     // competitorPipeline.ts for the Known Issue #6 rationale).
     const competitorEvidenceRows = await gatherCompetitorEvidence(ctx.competitors, ctx.audit.audit_type);
     await beat();
-    const competitorEvidenceLines = competitorEvidenceRows.map((r) => r.content ?? "").filter(Boolean);
+    const competitorEvidenceLines = [
+      ...competitorEvidenceRows.map((r) => r.content ?? "").filter(Boolean),
+      ...competitorSocialLines,
+      ...competitorScreenshotLines,
+    ];
 
-    const evidenceRows = [...buildEvidenceRows(ctx), ...assetEvidenceRows, ...competitorEvidenceRows];
+    const evidenceRows = [...buildEvidenceRows(ctx), ...assetEvidenceRows, ...socialEvidenceRows, ...competitorEvidenceRows];
     let insertedEvidence: { id: string; dimension: string; source_type: string; evidence_status: string; content: string | null }[] = [];
     if (evidenceRows.length > 0) {
       const { data: evidenceData, error: evidenceError } = await supabase
@@ -115,8 +142,41 @@ export async function runAuditPipeline(auditId: string): Promise<void> {
     const labeledEvidence = labelEvidenceRows(insertedEvidence);
 
     // --- Stage 3: Dimension analysis ---
-    const dimensionAnalyses = await runDimensionAnalysisStage(ctx, normalized, assetAnalysisByAssetId, competitorEvidenceLines);
+    const rawDimensionAnalyses = await runDimensionAnalysisStage(
+      ctx,
+      normalized,
+      assetAnalysisByAssetId,
+      competitorEvidenceLines,
+      socialEvidenceLines
+    );
     await beat();
+
+    // Deterministic evidence guard (the prompt asks for this too, but a
+    // model can still fill a gap with a plausible number). In a Deep audit a
+    // dimension with nothing actually observed behind it is left unscored.
+    const unscoredKeys = new Set(
+      dimensionsToLeaveUnscored(
+        evidenceRows.map((r) => ({
+          dimension: r.dimension,
+          evidence_status: r.evidence_status,
+          supports_dimensions: (r as { supports_dimensions?: DimensionKey[] }).supports_dimensions,
+        })),
+        ctx.audit.audit_type
+      )
+    );
+    const dimensionAnalyses = rawDimensionAnalyses.map((analysis) =>
+      unscoredKeys.has(analysis.dimensionKey)
+        ? {
+            ...analysis,
+            summary: NOT_SCORED_REASON[analysis.dimensionKey],
+            subcriteria: analysis.subcriteria.map((sub) => ({ ...sub, score: null, rationale: "Not scored: nothing was observed for this dimension." })),
+            evidenceObservedCount: 0,
+            evidenceProvidedCount: 0,
+            evidenceInferredCount: 0,
+            evidenceUnavailableCount: Math.max(1, analysis.evidenceUnavailableCount),
+          }
+        : analysis
+    );
 
     const dimensionScores: Partial<Record<DimensionKey, number | null>> = {};
     const dimensionConfidences: ConfidenceLevel[] = [];
@@ -202,7 +262,14 @@ export async function runAuditPipeline(auditId: string): Promise<void> {
 
     // --- Stage 9 (partial, computed early so Stage 7 can reference it): Overall score ---
     const overall = computeOverallScore(dimensionScores);
-    const overallConfidence = calculateOverallConfidence(dimensionConfidences);
+    let overallConfidence = calculateOverallConfidence(dimensionConfidences);
+    // A score built from few dimensions can't claim high confidence.
+    if (ctx.audit.audit_type === "deep") {
+      const rank = { low: 0, medium: 1, high: 2 } as const;
+      const ceiling = confidenceCeilingForCoverage(overall.dimensionsUsed.length);
+      if (rank[overallConfidence] > rank[ceiling]) overallConfidence = ceiling;
+    }
+    const unscoredLabels = ALL_DIMENSION_KEYS.filter((k) => !overall.dimensionsUsed.includes(k)).map((k) => DIMENSION_LABELS[k]);
 
     // See rankStrengthsAndWeaknesses's doc comment for the misalignment
     // bug this fixes (it used to attach priority_score by a post-filter
@@ -219,6 +286,9 @@ export async function runAuditPipeline(auditId: string): Promise<void> {
       scoreBand: overall.band,
       topFindings: strengthsAndWeaknesses.slice(0, 3),
       topRecommendations: rankedRecommendations.slice(0, 3),
+      unscoredLabels,
+      scoredCount: overall.dimensionsUsed.length,
+      totalCount: ALL_DIMENSION_KEYS.length,
     });
 
     // --- Stage 8: 30-day action plan ---

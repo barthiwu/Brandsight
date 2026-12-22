@@ -8,6 +8,7 @@ const mockImage = vi.fn();
 const mockSocial = vi.fn();
 const mockGraphic = vi.fn();
 const mockVideo = vi.fn();
+const mockCompetitor = vi.fn();
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
@@ -21,6 +22,7 @@ vi.mock("@/lib/ai/pipeline/assetAnalysis", () => ({
   analyzeSocialScreenshot: (...a: unknown[]) => mockSocial(...a),
   analyzeGraphicAsset: (...a: unknown[]) => mockGraphic(...a),
   analyzeVideoFrames: (...a: unknown[]) => mockVideo(...a),
+  analyzeCompetitorScreenshots: (...a: unknown[]) => mockCompetitor(...a),
 }));
 
 const { analyzeAuditAssets } = await import("@/lib/ai/pipeline/assetPipeline");
@@ -57,6 +59,25 @@ const social = {
   concerns: [],
   summary: "A profile.",
 };
+const competitor = {
+  platform: "Instagram",
+  handleOrName: "@rival",
+  transcribedText: "Rival Interiors | Lagos | DM to book",
+  visibleMetrics: "12.4K followers",
+  positioningAsVisible: "Luxury fit-outs",
+  contentThemes: "Finished living rooms",
+  visualStyle: "Warm neutrals",
+  callToAction: "DM to book",
+  profileOptimization: sub(),
+  contentQuality: sub(),
+  visualIdentity: sub(),
+  consistency: sub(),
+  engagementSignals: "Not visible",
+  strengths: ["consistent palette"],
+  weaknesses: [],
+  limitations: "Only a snapshot.",
+  summary: "A polished competitor.",
+};
 const video = {
   openingHook: sub(),
   visualVariety: sub(),
@@ -71,7 +92,7 @@ const video = {
 
 describe("analyzeAuditAssets by kind", () => {
   beforeEach(() => {
-    for (const m of [mockDownload, mockUpdate, mockImage, mockSocial, mockGraphic, mockVideo]) m.mockClear();
+    for (const m of [mockDownload, mockUpdate, mockImage, mockSocial, mockGraphic, mockVideo, mockCompetitor]) m.mockClear();
     mockSocial.mockResolvedValue(social);
     mockVideo.mockResolvedValue(video);
   });
@@ -157,5 +178,48 @@ describe("analyzeAuditAssets by kind", () => {
     const [row] = await analyzeAuditAssets([asset({ asset_type: "brand_asset" })]);
     expect(mockImage).toHaveBeenCalledTimes(1);
     expect(row.dimension).toBe("visual");
+  });
+
+  const COMPETITOR_ID = "123e4567-e89b-12d3-a456-426614174000";
+
+  it("analyses a competitor's screenshots together in ONE call, under Competition, using the competitor's name", async () => {
+    mockCompetitor.mockResolvedValue(competitor);
+    mockDownload.mockResolvedValue({ data: blob(PNG), error: null });
+    const shots = [1, 2, 3].map((i) => asset({ id: `c${i}`, asset_type: `competitor_screenshot:${COMPETITOR_ID}`, file_name: `rival-${i}.png` }));
+    const rows = await analyzeAuditAssets(shots, new Map([[COMPETITOR_ID, "Rival Interiors"]]));
+
+    expect(mockCompetitor).toHaveBeenCalledTimes(1);
+    const arg = mockCompetitor.mock.calls[0][0] as { competitorName: string; images: unknown[] };
+    expect(arg.competitorName).toBe("Rival Interiors");
+    expect(arg.images).toHaveLength(3);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].kind).toBe("competitor_screenshot");
+    expect(rows[0].dimension).toBe("competition");
+    expect(rows[0].source_type).toBe("competitor");
+    expect(rows[0].evidence_status).toBe("observed");
+    expect(rows[0].covered_asset_ids).toEqual(["c2", "c3"]);
+    expect(rows[0].content).toContain("Rival Interiors");
+    expect(rows[0].content).toContain("12.4K followers");
+  });
+
+  it("does not count an invoice as observed marketing evidence", async () => {
+    mockDownload.mockResolvedValue({ data: blob(PNG), error: null });
+    mockImage.mockResolvedValue({
+      assetRole: "business_document",
+      visualHierarchy: sub(), typography: sub(), color: sub(), composition: sub(), ctaVisibility: sub(null),
+      brandConsistency: sub(), professionalism: sub(), clarity: sub(), recognizability: sub(), summary: "An invoice.",
+    });
+    const [row] = await analyzeAuditAssets([asset({ asset_type: "brand_asset", file_name: "invoice.png" })]);
+    expect(row.evidence_status).toBe("inferred");
+    expect(row.confidence).toBe("low");
+    expect(row.supports_dimensions).toEqual([]);
+    expect(row.content).toContain("operational business document");
+  });
+
+  it("a social screenshot is observed and informs content, messaging and visual too", async () => {
+    mockDownload.mockResolvedValue({ data: blob(PNG), error: null });
+    const [row] = await analyzeAuditAssets([asset({ id: "s1", asset_type: "social_screenshot" })]);
+    expect(row.evidence_status).toBe("observed");
+    expect(row.supports_dimensions).toEqual(["content", "messaging", "visual"]);
   });
 });

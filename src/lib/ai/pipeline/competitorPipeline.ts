@@ -1,5 +1,6 @@
 import "server-only";
 import { fetchWebsiteEvidence } from "@/lib/evidence/websiteFetcher";
+import { isSocialUrl } from "@/lib/evidence/socialProfileParse";
 import type { Tables, AuditType } from "@/types/database";
 import {
   MAX_COMPETITORS_TO_FETCH,
@@ -36,7 +37,10 @@ export async function gatherCompetitorEvidence(
   for (const competitor of scoped) {
     rows.push(formatCompetitorProvidedEvidence(competitor));
 
-    if (auditType !== "deep" || !competitor.url) continue;
+    // A competitor "website" that is really an Instagram/TikTok/etc. link is
+    // read as a social profile instead (see gatherSocialEvidence); fetching
+    // it as a website only ever lands on a login page.
+    if (auditType !== "deep" || !competitor.url || isSocialUrl(competitor.url)) continue;
 
     try {
       const result = await fetchWebsiteEvidence(competitor.url);

@@ -295,3 +295,63 @@ function emptyFailure(message: string): WebsiteFetchResult {
     isThin: false,
   };
 }
+
+export type PublicPageResult = { ok: true; html: string; finalUrl: string } | { ok: false; error: string; httpStatus?: number };
+
+/**
+ * Fetches the raw HTML of ONE public page with the same protections as
+ * fetchWebsiteEvidence (SSRF check on every hop, pinned DNS, size and time
+ * caps, no crawling), but returns the HTML itself so a caller can parse
+ * it. Used for public social profile pages. It identifies itself honestly
+ * as BrandSightBot and does not try to get around a login wall.
+ */
+export async function fetchPublicPage(rawUrl: string): Promise<PublicPageResult> {
+  let currentUrl = rawUrl;
+
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const safety = await assertSafeExternalUrl(currentUrl);
+    if (!safety.ok || !safety.resolvedIp) {
+      return { ok: false, error: safety.reason ?? "Blocked by SSRF policy." };
+    }
+
+    let response: Response;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    try {
+      const dispatcher = pinnedDispatcher(safety.resolvedIp);
+      response = await fetch(currentUrl, {
+        redirect: "manual",
+        signal: controller.signal,
+        headers: { "User-Agent": USER_AGENT, Accept: "text/html,application/xhtml+xml", "Accept-Language": "en" },
+        // @ts-expect-error -- undici dispatcher extension, see fetchWebsiteEvidence
+        dispatcher,
+      });
+    } catch (err) {
+      return { ok: false, error: `Could not reach the page (${(err as Error).message}).` };
+    } finally {
+      clearTimeout(timeout);
+    }
+
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get("location");
+      if (!location) return { ok: false, error: "Redirected without a destination." };
+      currentUrl = new URL(location, currentUrl).toString();
+      continue;
+    }
+
+    if (!response.ok) {
+      return { ok: false, error: `The platform responded with status ${response.status}.`, httpStatus: response.status };
+    }
+
+    const contentType = response.headers.get("content-type") ?? "";
+    if (!contentType.includes("text/html") && !contentType.includes("xhtml")) {
+      return { ok: false, error: `Unsupported content type: ${contentType || "unknown"}.` };
+    }
+
+    const html = await readBodyWithLimit(response, MAX_RESPONSE_BYTES);
+    if (html === null) return { ok: false, error: "The page exceeded the size limit." };
+    return { ok: true, html, finalUrl: currentUrl };
+  }
+
+  return { ok: false, error: "Too many redirects." };
+}

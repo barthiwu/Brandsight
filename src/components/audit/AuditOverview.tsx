@@ -9,18 +9,21 @@ import { DeleteAuditButton } from "./DeleteAuditButton";
 import { ALL_DIMENSION_KEYS, DIMENSION_LABELS, getScoreBand } from "@/lib/scoring/dimensions";
 import { rankByPriority } from "@/lib/scoring/priority";
 import { deleteAuditAction } from "@/lib/actions/audits";
+import { EvidenceLimitsCard } from "./EvidenceLimitsCard";
+import { describeCoverage, summarizeEvidenceLimits } from "@/lib/report/evidenceLimits";
 import type { DimensionKey } from "@/types/database";
 
 export async function AuditOverview({ auditId }: { auditId: string }) {
   const supabase = await createClient();
 
-  const [{ data: audit }, { data: dimensions }, { data: findings }, { data: recommendations }, { data: brand }] =
+  const [{ data: audit }, { data: dimensions }, { data: findings }, { data: recommendations }, { data: brand }, { data: unavailableEvidence }] =
     await Promise.all([
       supabase.from("audits").select("*").eq("id", auditId).single(),
       supabase.from("audit_dimensions").select("*").eq("audit_id", auditId),
       supabase.from("audit_findings").select("*").eq("audit_id", auditId),
       supabase.from("audit_recommendations").select("*").eq("audit_id", auditId),
       supabase.from("audits").select("brands(name)").eq("id", auditId).single(),
+      supabase.from("audit_evidence").select("evidence_status, content").eq("audit_id", auditId).eq("evidence_status", "unavailable"),
     ]);
 
   if (!audit) return null;
@@ -29,6 +32,7 @@ export async function AuditOverview({ auditId }: { auditId: string }) {
   const strengths = (findings ?? []).filter((f) => f.type === "strength");
   const weaknesses = (findings ?? []).filter((f) => f.type === "weakness");
   const topRecommendations = rankByPriority(recommendations ?? []).slice(0, 5);
+  const coverage = describeCoverage(dimensions ?? [], DIMENSION_LABELS, ALL_DIMENSION_KEYS);
   const brandName = (brand as unknown as { brands: { name: string } | null } | null)?.brands?.name;
 
   return (
@@ -52,6 +56,7 @@ export async function AuditOverview({ auditId }: { auditId: string }) {
         score={audit.overall_score}
         band={audit.overall_score != null ? getScoreBand(audit.overall_score) : null}
         confidence={audit.overall_confidence ?? undefined}
+        coverageNote={coverage?.line}
       />
 
       {audit.executive_summary && (
@@ -83,6 +88,8 @@ export async function AuditOverview({ auditId }: { auditId: string }) {
           })}
         </div>
       </div>
+
+      <EvidenceLimitsCard lines={summarizeEvidenceLimits(unavailableEvidence ?? [])} unscored={coverage?.unscored ?? []} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>

@@ -5,17 +5,20 @@
 // `audit_assets.asset_type` is a free-text column, so kinds are encoded
 // there without a migration:
 //   brand_asset | social_screenshot | graphic | video_frame:<groupId>
+//   | competitor_screenshot:<competitorId>
 // A video is never uploaded itself. The browser samples a handful of still
 // frames from it and uploads those as "video_frame" assets that share one
 // groupId, which the pipeline analyses together as one video.
 
 import type { DimensionKey } from "@/types/database";
 
-export const ASSET_KINDS = ["brand_asset", "social_screenshot", "graphic", "video_frame"] as const;
+export const ASSET_KINDS = ["brand_asset", "social_screenshot", "graphic", "video_frame", "competitor_screenshot"] as const;
 export type AssetKind = (typeof ASSET_KINDS)[number];
 
 /** Total uploads per audit. Each image costs a vision call, so this is a cost guard. */
-export const MAX_ASSETS_PER_AUDIT = 30;
+export const MAX_ASSETS_PER_AUDIT = 40;
+/** Screenshots of ONE competitor's social pages. */
+export const MAX_SCREENSHOTS_PER_COMPETITOR = 4;
 export const MAX_FRAMES_PER_VIDEO = 8;
 export const DEFAULT_FRAME_COUNT = 6;
 export const MAX_VIDEOS_PER_AUDIT = 3;
@@ -27,12 +30,19 @@ export const ASSET_KIND_LABELS: Record<AssetKind, string> = {
   social_screenshot: "Social profile screenshots",
   graphic: "Graphics and posts",
   video_frame: "Videos",
+  competitor_screenshot: "Competitor screenshots",
 };
 
 const VIDEO_PREFIX = "video_frame:";
+const COMPETITOR_PREFIX = "competitor_screenshot:";
 const GROUP_ID_PATTERN = /^[a-z0-9]{6,16}$/;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export function buildAssetType(kind: AssetKind, groupId?: string): string {
+  if (kind === "competitor_screenshot") {
+    if (!groupId || !UUID_PATTERN.test(groupId)) throw new Error("Competitor screenshots need a competitor id.");
+    return `${COMPETITOR_PREFIX}${groupId}`;
+  }
   if (kind !== "video_frame") return kind;
   if (!groupId || !GROUP_ID_PATTERN.test(groupId)) throw new Error("Video frames need a group id.");
   return `${VIDEO_PREFIX}${groupId}`;
@@ -41,6 +51,7 @@ export function buildAssetType(kind: AssetKind, groupId?: string): string {
 export function isValidAssetType(raw: unknown): raw is string {
   if (typeof raw !== "string") return false;
   if (raw === "brand_asset" || raw === "social_screenshot" || raw === "graphic") return true;
+  if (raw.startsWith(COMPETITOR_PREFIX)) return UUID_PATTERN.test(raw.slice(COMPETITOR_PREFIX.length));
   return raw.startsWith(VIDEO_PREFIX) && GROUP_ID_PATTERN.test(raw.slice(VIDEO_PREFIX.length));
 }
 
@@ -48,6 +59,7 @@ export function isValidAssetType(raw: unknown): raw is string {
 export function parseAssetType(raw: string | null | undefined): { kind: AssetKind; groupId: string | null } {
   if (typeof raw === "string" && isValidAssetType(raw)) {
     if (raw.startsWith(VIDEO_PREFIX)) return { kind: "video_frame", groupId: raw.slice(VIDEO_PREFIX.length) };
+    if (raw.startsWith(COMPETITOR_PREFIX)) return { kind: "competitor_screenshot", groupId: raw.slice(COMPETITOR_PREFIX.length) };
     return { kind: raw as AssetKind, groupId: null };
   }
   return { kind: "brand_asset", groupId: null };
@@ -67,6 +79,8 @@ export function dimensionForKind(kind: AssetKind): DimensionKey {
       return "social";
     case "video_frame":
       return "content";
+    case "competitor_screenshot":
+      return "competition";
     default:
       return "visual";
   }
@@ -130,7 +144,7 @@ export interface AssetLike {
 
 export interface AnalysisUnit<T extends AssetLike> {
   kind: AssetKind;
-  /** One asset, except for video units, which hold every frame of one video in order. */
+  /** One asset, except for video units (every frame, in order) and competitor units (that competitor's screenshots). */
   assets: T[];
 }
 
@@ -141,23 +155,26 @@ export interface AnalysisUnit<T extends AssetLike> {
  */
 export function planAnalysisUnits<T extends AssetLike>(assets: T[]): AnalysisUnit<T>[] {
   const units: AnalysisUnit<T>[] = [];
-  const videos = new Map<string, AnalysisUnit<T>>();
+  const groups = new Map<string, AnalysisUnit<T>>();
   for (const asset of assets) {
     const { kind, groupId } = parseAssetType(asset.asset_type);
-    if (kind === "video_frame" && groupId) {
-      const existing = videos.get(groupId);
+    if ((kind === "video_frame" || kind === "competitor_screenshot") && groupId) {
+      // One unit per video (its frames) and per competitor (its screenshots).
+      const key = `${kind}:${groupId}`;
+      const existing = groups.get(key);
       if (existing) {
         existing.assets.push(asset);
       } else {
         const unit: AnalysisUnit<T> = { kind, assets: [asset] };
-        videos.set(groupId, unit);
+        groups.set(key, unit);
         units.push(unit);
       }
     } else {
-      units.push({ kind: kind === "video_frame" ? "brand_asset" : kind, assets: [asset] });
+      units.push({ kind: kind === "video_frame" || kind === "competitor_screenshot" ? "brand_asset" : kind, assets: [asset] });
     }
   }
-  for (const unit of videos.values()) {
+  for (const unit of groups.values()) {
+    if (unit.kind !== "video_frame") continue;
     unit.assets.sort((a, b) => (parseFrameFileName(a.file_name)?.index ?? 0) - (parseFrameFileName(b.file_name)?.index ?? 0));
   }
   return units;

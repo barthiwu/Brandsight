@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
 import { assetUploadMetaSchema } from "@/lib/validation/schemas";
-import { MAX_ASSETS_PER_AUDIT, MAX_FRAMES_PER_VIDEO, parseAssetType } from "@/lib/assets/assetKinds";
+import { MAX_ASSETS_PER_AUDIT, MAX_FRAMES_PER_VIDEO, MAX_SCREENSHOTS_PER_COMPETITOR, parseAssetType } from "@/lib/assets/assetKinds";
 import { RATE_LIMITS } from "@/lib/security/rateLimit";
 import { checkUsageRateLimit } from "@/lib/security/usagePolicy";
 
@@ -65,7 +65,7 @@ export async function requestAssetUploadAction(
   // rather than trusting the client to only show the upload UI for deep,
   // draft audits (hardening pass Known Issue #6 — the Quick/Deep
   // distinction must be enforced server-side, not just hidden in the UI).
-  const { data: audit } = await supabase.from("audits").select("audit_type, status, owner_id").eq("id", auditId).maybeSingle();
+  const { data: audit } = await supabase.from("audits").select("audit_type, status, owner_id, brand_id").eq("id", auditId).maybeSingle();
   if (!audit || audit.owner_id !== user.id) return { ok: false, error: "Audit not found." };
   if (audit.audit_type !== "deep") return { ok: false, error: "Brand assets can only be uploaded for deep audits." };
   if (audit.status !== "draft") return { ok: false, error: "This audit is no longer accepting uploads." };
@@ -87,6 +87,27 @@ export async function requestAssetUploadAction(
       .eq("asset_type", parsed.data.asset_type);
     if ((frameCount ?? 0) >= MAX_FRAMES_PER_VIDEO) {
       return { ok: false, error: `A video can have at most ${MAX_FRAMES_PER_VIDEO} frames.` };
+    }
+  }
+
+  if (kind === "competitor_screenshot") {
+    // The competitor must belong to THIS audit's brand, and each one is
+    // capped (enforced here, whatever the browser sends).
+    const competitorId = parseAssetType(parsed.data.asset_type).groupId;
+    const { data: competitor } = await supabase
+      .from("competitors")
+      .select("id")
+      .eq("id", competitorId ?? "")
+      .eq("brand_id", audit.brand_id)
+      .maybeSingle();
+    if (!competitor) return { ok: false, error: "That competitor isn't on this brand." };
+    const { count: shotCount } = await supabase
+      .from("audit_assets")
+      .select("id", { count: "exact", head: true })
+      .eq("audit_id", auditId)
+      .eq("asset_type", parsed.data.asset_type);
+    if ((shotCount ?? 0) >= MAX_SCREENSHOTS_PER_COMPETITOR) {
+      return { ok: false, error: `You can add up to ${MAX_SCREENSHOTS_PER_COMPETITOR} screenshots per competitor.` };
     }
   }
 

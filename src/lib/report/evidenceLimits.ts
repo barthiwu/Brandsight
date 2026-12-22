@@ -1,0 +1,52 @@
+/**
+ * "What this audit could not see": the evidence rows the pipeline marked
+ * unavailable, turned into short plain sentences for the report. Listing
+ * them is what keeps an N/A or a cautious score honest, because the reader
+ * can see exactly what was missing and what to add.
+ */
+
+export interface EvidenceLimitRow {
+  evidence_status: string;
+  content: string | null;
+}
+
+const MAX_LENGTH = 280;
+
+function tidy(content: string): string {
+  if (/does not authenticate against social platform APIs/i.test(content)) {
+    return "Your social posts, consistency and engagement could not be observed: the platforms block automated reading and no screenshots were uploaded.";
+  }
+  if (/^No website URL provided/i.test(content)) {
+    return "No website was provided, so your website could not be assessed.";
+  }
+  if (/^No competitors provided/i.test(content)) {
+    return "No competitors were provided, so there was nothing to compare against.";
+  }
+  if (/^No social profiles provided/i.test(content)) {
+    return "No social profiles were provided.";
+  }
+  const oneLine = content.replace(/\s+/g, " ").trim();
+  return oneLine.length > MAX_LENGTH ? `${oneLine.slice(0, MAX_LENGTH - 1).trimEnd()}…` : oneLine;
+}
+
+export function summarizeEvidenceLimits(rows: EvidenceLimitRow[], max = 8): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const row of rows) {
+    if (row.evidence_status !== "unavailable" || !row.content) continue;
+    const text = tidy(row.content);
+    if (seen.has(text)) continue;
+    seen.add(text);
+    out.push(text);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/** "Based on 6 of 8 dimensions" and the names of the rest, or null when everything was scored. */
+export function describeCoverage(dimensions: { dimension_key: string; score: number | null }[], labels: Record<string, string>, allKeys: string[]): { line: string; unscored: string[] } | null {
+  const scoredKeys = new Set(dimensions.filter((d) => d.score != null).map((d) => d.dimension_key));
+  const unscored = allKeys.filter((k) => !scoredKeys.has(k)).map((k) => labels[k] ?? k);
+  if (unscored.length === 0 || scoredKeys.size === 0) return null;
+  return { line: `Based on ${scoredKeys.size} of ${allKeys.length} dimensions`, unscored };
+}

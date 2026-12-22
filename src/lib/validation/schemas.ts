@@ -208,7 +208,7 @@ export const assetUploadMetaSchema = z.object({
     .int()
     .positive()
     .max(MAX_ASSET_FILE_SIZE_BYTES, "File must be 10MB or smaller"),
-  // brand_asset | social_screenshot | graphic | video_frame:<groupId> (see lib/assets/assetKinds.ts)
+  // brand_asset | social_screenshot | graphic | video_frame:<groupId> | competitor_screenshot:<competitorId> (see lib/assets/assetKinds.ts)
   asset_type: z.string().refine(isValidAssetType, "Unknown upload type").default("brand_asset"),
 });
 

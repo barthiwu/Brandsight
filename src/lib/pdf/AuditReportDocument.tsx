@@ -3,6 +3,7 @@ import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
 import { DIMENSION_LABELS, ALL_DIMENSION_KEYS, getScoreBand } from "@/lib/scoring/dimensions";
 import type { ConfidenceLevel, DimensionKey } from "@/types/database";
 import { normalizeActionPlan } from "@/lib/report/actionPlan";
+import { describeCoverage } from "@/lib/report/evidenceLimits";
 
 // Brand colors from spec §8, expressed as static hex (react-pdf has no
 // CSS custom property support).
@@ -71,6 +72,8 @@ export interface AuditReportDocumentProps {
   recommendations: PdfRecommendation[];
   /** The stored plan_30_day JSON (fixFirst + week1..week4); shaped by normalizeActionPlan. */
   actionPlan30Day: unknown;
+  /** Plain sentences about evidence that could not be obtained (see summarizeEvidenceLimits). */
+  evidenceLimits?: string[];
 }
 
 function Header() {
@@ -103,12 +106,14 @@ export function AuditReportDocument(props: AuditReportDocumentProps) {
     findings,
     recommendations,
     actionPlan30Day,
+    evidenceLimits = [],
   } = props;
 
   const strengths = findings.filter((f) => f.type === "strength").slice(0, 5);
   const weaknesses = findings.filter((f) => f.type === "weakness").slice(0, 5);
   const dimensionByKey = new Map(dimensions.map((d) => [d.dimension_key, d]));
   const planSections = normalizeActionPlan(actionPlan30Day);
+  const coverage = describeCoverage(dimensions, DIMENSION_LABELS, ALL_DIMENSION_KEYS);
 
   return (
     <Document title={`BrandSight Audit — ${brandName}`} author="BrandSight">
@@ -121,16 +126,17 @@ export function AuditReportDocument(props: AuditReportDocumentProps) {
         <Text style={styles.coverMeta}>{completedAt ? new Date(completedAt).toLocaleDateString() : ""}</Text>
       </Page>
 
-      {/* Executive summary + score */}
+      {/* One flowing body: no forced page breaks, so nothing is left two-thirds empty. */}
       <Page size="A4" style={styles.page}>
         <Header />
         <Text style={styles.h1}>Executive Summary</Text>
         {executiveSummary && <Text style={styles.paragraph}>{executiveSummary}</Text>}
 
-        <View style={styles.scoreBlock}>
+        <View style={styles.scoreBlock} wrap={false}>
           <Text style={styles.scoreNumber}>{overallScore ?? "—"}/100</Text>
           <Text style={styles.scoreBand}>{overallScore != null ? getScoreBand(overallScore) : "Not fully scorable"}</Text>
-          {overallConfidence && <Text style={{ fontSize: 9, color: COLORS.textSecondary, marginTop: 4 }}>Confidence: {overallConfidence}</Text>}
+          {coverage && <Text style={{ fontSize: 9, color: COLORS.textSecondary, marginTop: 4 }}>{coverage.line}</Text>}
+          {overallConfidence && <Text style={{ fontSize: 9, color: COLORS.textSecondary, marginTop: 2 }}>Confidence: {overallConfidence}</Text>}
         </View>
 
         <Text style={styles.h2}>Dimension Scores</Text>
@@ -146,16 +152,13 @@ export function AuditReportDocument(props: AuditReportDocumentProps) {
             </View>
           );
         })}
-        <Footer />
-      </Page>
 
-      {/* Strengths & weaknesses */}
-      <Page size="A4" style={styles.page}>
-        <Header />
-        <Text style={styles.h1}>What&apos;s Working</Text>
+        <Text style={styles.h1} minPresenceAhead={80}>
+          What&apos;s Working
+        </Text>
         {strengths.length > 0 ? (
           strengths.map((f, i) => (
-            <View key={i} style={styles.findingItem}>
+            <View key={i} style={styles.findingItem} wrap={false}>
               <Text style={styles.findingTitle}>{f.title}</Text>
               <Text style={styles.findingDesc}>{f.description}</Text>
             </View>
@@ -164,10 +167,12 @@ export function AuditReportDocument(props: AuditReportDocumentProps) {
           <Text style={styles.paragraph}>No clear strengths identified from the evidence available.</Text>
         )}
 
-        <Text style={styles.h1}>What Needs Attention</Text>
+        <Text style={styles.h1} minPresenceAhead={80}>
+          What Needs Attention
+        </Text>
         {weaknesses.length > 0 ? (
           weaknesses.map((f, i) => (
-            <View key={i} style={styles.findingItem}>
+            <View key={i} style={styles.findingItem} wrap={false}>
               <Text style={styles.findingTitle}>{f.title}</Text>
               <Text style={styles.findingDesc}>{f.description}</Text>
             </View>
@@ -175,29 +180,19 @@ export function AuditReportDocument(props: AuditReportDocumentProps) {
         ) : (
           <Text style={styles.paragraph}>No significant weaknesses identified.</Text>
         )}
-        <Footer />
-      </Page>
 
-      {/* Recommendations */}
-      <Page size="A4" style={styles.page}>
-        <Header />
-        <Text style={styles.h1}>Priority Recommendations</Text>
-        {recommendations.slice(0, 8).map((r, i) => (
-          <View key={i} style={styles.findingItem}>
-            <Text style={styles.findingTitle}>
-              {i + 1}. {r.title}
-            </Text>
-            <Text style={styles.findingDesc}>{r.description}</Text>
-            {r.why_it_matters && <Text style={styles.findingDesc}>Why it matters: {r.why_it_matters}</Text>}
-          </View>
-        ))}
-
-        {planSections.length > 0 && (
+        {/* The action plan IS the recommendations: each item carries why it matters,
+            the steps, and when to do it, so there is no separate recommendations list. */}
+        {planSections.length > 0 ? (
           <>
-            <Text style={styles.h1}>30-Day Action Plan</Text>
+            <Text style={styles.h1} minPresenceAhead={100}>
+              Action Plan
+            </Text>
             {planSections.map((section) => (
               <View key={section.key}>
-                <Text style={styles.h2}>{section.label}</Text>
+                <Text style={styles.h2} minPresenceAhead={80}>
+                  {section.label}
+                </Text>
                 {section.items.map((item, i) => (
                   <View key={i} style={styles.findingItem} wrap={false}>
                     <Text style={styles.findingTitle}>{item.title}</Text>
@@ -219,10 +214,41 @@ export function AuditReportDocument(props: AuditReportDocumentProps) {
               </View>
             ))}
           </>
+        ) : recommendations.length > 0 ? (
+          <>
+            <Text style={styles.h1} minPresenceAhead={100}>
+              Recommendations
+            </Text>
+            {recommendations.slice(0, 8).map((r, i) => (
+              <View key={i} style={styles.findingItem} wrap={false}>
+                <Text style={styles.findingTitle}>
+                  {i + 1}. {r.title}
+                </Text>
+                <Text style={styles.findingDesc}>{r.description}</Text>
+                {r.why_it_matters && <Text style={styles.findingDesc}>Why it matters: {r.why_it_matters}</Text>}
+              </View>
+            ))}
+          </>
+        ) : null}
+
+        {(evidenceLimits.length > 0 || (coverage && coverage.unscored.length > 0)) && (
+          <>
+            <Text style={styles.h1} minPresenceAhead={100}>
+              What This Audit Could Not See
+            </Text>
+            <Text style={styles.paragraph}>
+              Scores only reflect what was actually observed. These gaps are why some dimensions are marked N/A or carry
+              lower confidence; adding the missing material and running a new audit would include them.
+            </Text>
+            {evidenceLimits.map((line, i) => (
+              <Text key={i} style={styles.planStep}>
+                • {line}
+              </Text>
+            ))}
+          </>
         )}
 
-        {/* wrap={false}: never split the disclaimer across a page break (it used
-            to strand two lines alone on an otherwise empty last page). */}
+        {/* wrap={false}: never split the disclaimer across a page break. */}
         <Text style={styles.disclaimer} wrap={false}>
           This report was generated by an AI-assisted analysis of information you provided and evidence that was
           accessible at the time of the audit. It is a directional marketing health-check, not a substitute for

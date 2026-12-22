@@ -7,6 +7,7 @@ import {
   analyzeSocialScreenshot,
   analyzeGraphicAsset,
   analyzeVideoFrames,
+  analyzeCompetitorScreenshots,
 } from "./assetAnalysis";
 import {
   formatImageAnalysisForEvidence,
@@ -14,9 +15,18 @@ import {
   formatSocialScreenshotForEvidence,
   formatGraphicForEvidence,
   formatVideoForEvidence,
+  formatCompetitorProfileForEvidence,
+  isBusinessDocumentRole,
 } from "./assetAnalysisSchemas";
 import { matchesDeclaredMimeType } from "@/lib/validation/fileSignature";
-import { dimensionForKind, formatTimestamp, parseFrameFileName, planAnalysisUnits, type AssetKind } from "@/lib/assets/assetKinds";
+import {
+  dimensionForKind,
+  formatTimestamp,
+  parseAssetType,
+  parseFrameFileName,
+  planAnalysisUnits,
+  type AssetKind,
+} from "@/lib/assets/assetKinds";
 
 const STORAGE_BUCKET = process.env.STORAGE_BUCKET_NAME ?? "brand-assets";
 const IMAGE_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
@@ -46,6 +56,24 @@ export interface AssetEvidenceRow {
    * analysis already covers (all frames are analysed together as one unit).
    */
   covered_asset_ids?: string[];
+  /** Which kind of upload this evidence came from (competitor evidence is routed to the competitor section of the prompt). */
+  kind: AssetKind;
+  /** Other dimensions this observed evidence genuinely informs (used for evidence coverage). */
+  supports_dimensions?: DimensionKey[];
+}
+
+/** Dimensions, besides its own, that an observed upload of this kind genuinely informs. */
+export function supportsForKind(kind: AssetKind): DimensionKey[] {
+  switch (kind) {
+    case "social_screenshot":
+      return ["content", "messaging", "visual"];
+    case "graphic":
+      return ["messaging", "content"];
+    case "video_frame":
+      return ["visual"];
+    default:
+      return [];
+  }
 }
 
 type AdminClient = ReturnType<typeof createAdminClient>;
@@ -66,6 +94,7 @@ function unavailableRow(asset: Asset, kind: AssetKind, content: string): AssetEv
     source_type: "uploaded_asset",
     source_reference: asset.file_name,
     asset_id: asset.id,
+    kind,
     evidence_status: "unavailable",
     confidence: "low",
     content,
@@ -103,6 +132,7 @@ async function analyzeSingleAsset(supabase: AdminClient, asset: Asset, kind: Ass
     const params = { fileName: asset.file_name, mimeType: asset.mime_type, base64Data };
     let content: string;
     let confidence: AssetEvidenceRow["confidence"] = "high";
+    let isBusinessDocument = false;
     if (kind === "social_screenshot") {
       content = formatSocialScreenshotForEvidence(asset.file_name, await analyzeSocialScreenshot(params));
       // A single snapshot the owner chose to share: real, but not a full picture.
@@ -110,7 +140,9 @@ async function analyzeSingleAsset(supabase: AdminClient, asset: Asset, kind: Ass
     } else if (kind === "graphic") {
       content = formatGraphicForEvidence(asset.file_name, await analyzeGraphicAsset(params));
     } else {
-      content = formatImageAnalysisForEvidence(asset.file_name, await analyzeImageAsset(params));
+      const analysis = await analyzeImageAsset(params);
+      isBusinessDocument = isBusinessDocumentRole(analysis.assetRole);
+      content = formatImageAnalysisForEvidence(asset.file_name, analysis);
     }
     await markStatus(supabase, asset.id, "analyzed");
     return {
@@ -118,8 +150,11 @@ async function analyzeSingleAsset(supabase: AdminClient, asset: Asset, kind: Ass
       source_type: "uploaded_asset",
       source_reference: asset.file_name,
       asset_id: asset.id,
-      evidence_status: "observed",
-      confidence,
+      kind,
+      // An invoice or receipt is read, but it isn't evidence about the public brand.
+      evidence_status: isBusinessDocument ? "inferred" : "observed",
+      confidence: isBusinessDocument ? "low" : confidence,
+      supports_dimensions: isBusinessDocument ? [] : supportsForKind(kind),
       content,
     };
   }
@@ -127,13 +162,16 @@ async function analyzeSingleAsset(supabase: AdminClient, asset: Asset, kind: Ass
   if (asset.mime_type === "application/pdf") {
     const analysis = await analyzeDocumentAsset({ fileName: asset.file_name, base64Data });
     await markStatus(supabase, asset.id, "analyzed");
+    const isBusinessDocument = isBusinessDocumentRole(analysis.documentRole);
     return {
       dimension,
       source_type: "uploaded_asset",
       source_reference: asset.file_name,
       asset_id: asset.id,
-      evidence_status: "observed",
-      confidence: "medium",
+      kind,
+      evidence_status: isBusinessDocument ? "inferred" : "observed",
+      confidence: isBusinessDocument ? "low" : "medium",
+      supports_dimensions: isBusinessDocument ? [] : supportsForKind(kind),
       content: formatDocumentAnalysisForEvidence(asset.file_name, analysis),
     };
   }
@@ -188,11 +226,63 @@ async function analyzeVideoUnit(supabase: AdminClient, frames: Asset[]): Promise
     source_type: "uploaded_asset",
     source_reference: videoName,
     asset_id: lead.id,
+    kind: "video_frame",
+    supports_dimensions: supportsForKind("video_frame"),
     covered_asset_ids: frames.slice(1).map((f) => f.id),
     evidence_status: "observed",
     // Stills only: no audio or motion, so never "high".
     confidence: "medium",
     content: formatVideoForEvidence(videoName, usable.length, analysis),
+  };
+}
+
+/** All of ONE competitor's screenshots (at most 4), analysed together in a single call. */
+async function analyzeCompetitorUnit(supabase: AdminClient, shots: Asset[], competitorName: string): Promise<AssetEvidenceRow> {
+  const lead = shots[0];
+  const usable: { asset: Asset; label: string; mimeType: string; base64Data: string }[] = [];
+  for (const asset of shots) {
+    try {
+      const { bytes, base64Data } = await downloadAsset(supabase, asset);
+      if (!matchesDeclaredMimeType(bytes, asset.mime_type) || !IMAGE_MIME_TYPES.has(asset.mime_type)) {
+        await markStatus(supabase, asset.id, "failed");
+        continue;
+      }
+      usable.push({ asset, label: `Screenshot ${usable.length + 1} (${asset.file_name})`, mimeType: asset.mime_type, base64Data });
+    } catch (err) {
+      console.error(`[pipeline] could not load competitor screenshot ${asset.id}`, err);
+      await markStatus(supabase, asset.id, "failed");
+    }
+  }
+
+  const base = {
+    dimension: "competition" as const,
+    source_type: "competitor" as const,
+    source_reference: competitorName,
+    asset_id: lead.id,
+    kind: "competitor_screenshot" as const,
+    covered_asset_ids: shots.slice(1).map((s) => s.id),
+  };
+
+  if (usable.length === 0) {
+    return {
+      ...base,
+      evidence_status: "unavailable",
+      confidence: "low",
+      content: `The screenshots uploaded for competitor "${competitorName}" could not be read, so that competitor was not analysed.`,
+    };
+  }
+
+  const analysis = await analyzeCompetitorScreenshots({
+    competitorName,
+    images: usable.map((u) => ({ label: u.label, mimeType: u.mimeType, base64Data: u.base64Data })),
+  });
+  for (const u of usable) await markStatus(supabase, u.asset.id, "analyzed");
+
+  return {
+    ...base,
+    evidence_status: "observed",
+    confidence: "medium",
+    content: formatCompetitorProfileForEvidence(competitorName, usable.length, analysis),
   };
 }
 
@@ -208,7 +298,11 @@ async function analyzeVideoUnit(supabase: AdminClient, frames: Asset[]): Promise
  * the pipeline — asset analysis is a best-effort enrichment, not a hard
  * dependency of audit completion.
  */
-export async function analyzeAuditAssets(assets: Asset[]): Promise<AssetEvidenceRow[]> {
+export async function analyzeAuditAssets(
+  assets: Asset[],
+  /** Competitor names by competitor id, for labelling competitor screenshot groups. */
+  competitorNames: Map<string, string> = new Map()
+): Promise<AssetEvidenceRow[]> {
   if (assets.length === 0) return [];
 
   const supabase = createAdminClient();
@@ -218,6 +312,9 @@ export async function analyzeAuditAssets(assets: Asset[]): Promise<AssetEvidence
     try {
       if (unit.kind === "video_frame") {
         evidence.push(await analyzeVideoUnit(supabase, unit.assets));
+      } else if (unit.kind === "competitor_screenshot") {
+        const competitorId = parseAssetType(unit.assets[0].asset_type).groupId ?? "";
+        evidence.push(await analyzeCompetitorUnit(supabase, unit.assets, competitorNames.get(competitorId) ?? "a competitor"));
       } else {
         evidence.push(await analyzeSingleAsset(supabase, unit.assets[0], unit.kind));
       }

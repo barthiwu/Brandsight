@@ -50,6 +50,45 @@ describe("asset types", () => {
   });
 });
 
+describe("competitor screenshots", () => {
+  const id = "123e4567-e89b-12d3-a456-426614174000";
+  const other = "223e4567-e89b-12d3-a456-426614174000";
+
+  it("encodes the competitor id and reads it back", () => {
+    expect(buildAssetType("competitor_screenshot", id)).toBe(`competitor_screenshot:${id}`);
+    expect(parseAssetType(`competitor_screenshot:${id}`)).toEqual({ kind: "competitor_screenshot", groupId: id });
+    expect(isValidAssetType(`competitor_screenshot:${id}`)).toBe(true);
+  });
+
+  it("rejects anything that is not a real competitor uuid", () => {
+    for (const bad of ["competitor_screenshot", "competitor_screenshot:", "competitor_screenshot:abc", "competitor_screenshot:../../x", `competitor_screenshot:${id}x`]) {
+      expect(isValidAssetType(bad)).toBe(false);
+    }
+    expect(() => buildAssetType("competitor_screenshot", "nope")).toThrow();
+    expect(parseAssetType("competitor_screenshot:abc").kind).toBe("brand_asset");
+  });
+
+  it("files competitor evidence under Competition", () => {
+    expect(dimensionForKind("competitor_screenshot")).toBe("competition");
+  });
+
+  it("groups each competitor's screenshots into one unit, keeping upload order", () => {
+    const a = (n: string, t: string) => ({ id: n, file_name: `${n}.png`, asset_type: t });
+    const units = planAnalysisUnits([
+      a("x1", `competitor_screenshot:${id}`),
+      a("logo", "brand_asset"),
+      a("y1", `competitor_screenshot:${other}`),
+      a("x2", `competitor_screenshot:${id}`),
+      a("x3", `competitor_screenshot:${id}`),
+    ]);
+    expect(units.map((u) => [u.kind, u.assets.map((s) => s.id)])).toEqual([
+      ["competitor_screenshot", ["x1", "x2", "x3"]],
+      ["brand_asset", ["logo"]],
+      ["competitor_screenshot", ["y1"]],
+    ]);
+  });
+});
+
 describe("video frame sampling", () => {
   it("returns the requested number of increasing times inside the video", () => {
     const times = pickFrameTimes(60, 6);

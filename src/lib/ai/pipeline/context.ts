@@ -318,7 +318,13 @@ export function renderContextForPrompt(
    * for a failed fetch. Optional for the same reason as
    * assetAnalysisByAssetId above.
    */
-  competitorEvidenceLines?: string[]
+  competitorEvidenceLines?: string[],
+  /**
+   * Evidence from actually reading the listed social profiles' public
+   * pages (pipeline/socialReader.ts), including honest "could not be
+   * read" lines. Optional for the same reason as the arguments above.
+   */
+  socialEvidenceLines?: string[]
 ): string {
   const lines: string[] = [];
   lines.push(`Business: ${ctx.brand.name} (${ctx.brand.industry ?? "industry not specified"}, ${ctx.brand.country ?? "country not specified"})`);
@@ -359,6 +365,9 @@ export function renderContextForPrompt(
       ? ctx.socialProfiles.map((s) => `${s.platform}: ${s.handle ?? s.profile_url ?? "(no handle/url)"}`).join("\n")
       : "None provided."
   );
+  if (socialEvidenceLines && socialEvidenceLines.length > 0) {
+    lines.push(socialEvidenceLines.join("\n\n"));
+  }
 
   lines.push(`\n--- Competitors ---`);
   if (ctx.competitors.length === 0) {

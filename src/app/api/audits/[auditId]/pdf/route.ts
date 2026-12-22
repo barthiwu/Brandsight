@@ -3,6 +3,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import { createClient } from "@/lib/supabase/server";
 import { AuditReportDocument } from "@/lib/pdf/AuditReportDocument";
 import { reportContentDisposition } from "@/lib/pdf/reportFilename";
+import { summarizeEvidenceLimits } from "@/lib/report/evidenceLimits";
 
 export const dynamic = "force-dynamic";
 
@@ -19,12 +20,13 @@ export async function GET(_request: Request, { params }: RouteParams) {
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
 
-  const [{ data: audit }, { data: dimensions }, { data: findings }, { data: recommendations }, { data: plan }] = await Promise.all([
+  const [{ data: audit }, { data: dimensions }, { data: findings }, { data: recommendations }, { data: plan }, { data: evidence }] = await Promise.all([
     supabase.from("audits").select("*, brands(name)").eq("id", auditId).maybeSingle(),
     supabase.from("audit_dimensions").select("dimension_key, score, confidence, summary").eq("audit_id", auditId),
     supabase.from("audit_findings").select("dimension_key, type, title, description").eq("audit_id", auditId),
     supabase.from("audit_recommendations").select("title, description, why_it_matters, action_steps").eq("audit_id", auditId).order("priority_score", { ascending: false }),
     supabase.from("audit_action_plans").select("plan_30_day").eq("audit_id", auditId).maybeSingle(),
+    supabase.from("audit_evidence").select("evidence_status, content").eq("audit_id", auditId).eq("evidence_status", "unavailable"),
   ]);
 
   if (!audit || audit.status !== "completed") {
@@ -45,6 +47,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
       findings: findings ?? [],
       recommendations: recommendations ?? [],
       actionPlan30Day: plan?.plan_30_day ?? null,
+      evidenceLimits: summarizeEvidenceLimits(evidence ?? []),
     })
   );
 

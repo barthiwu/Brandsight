@@ -179,13 +179,14 @@ export function OnboardingWizard({
             {auditType === "deep" && (
               <>
                 <Alert tone="info">
-                  Deep audits fetch and analyze your website directly, and do the same for any competitor sites you
-                  list below. Everything you upload below gets real analysis, not just a mention in the report:
-                  brand files, graphics, key frames from your videos, and screenshots of your social profiles. We do
-                  not connect to social media platforms, so for your social presence the audit reads the screenshots
-                  you upload, and the report will say plainly when something can&apos;t be judged from them.
+                  Deep audits fetch and analyze your website directly and try to read the public page of every
+                  social profile you list, yours and your competitors&apos;. Instagram, Facebook and TikTok often block
+                  that for automated visitors, and when they do the report says so plainly instead of guessing. Screenshots
+                  are the reliable route: everything you upload below gets real analysis, including your own profile and
+                  posts, up to 4 screenshots per competitor, graphics, and key frames from your videos. Anything with no
+                  real evidence behind it is shown as N/A rather than given a made-up score.
                 </Alert>
-                <AssetUploadField auditId={auditId} initialAssets={assets} />
+                <AssetUploadField auditId={auditId} initialAssets={assets} competitors={competitors.map((c) => ({ id: c.id, name: c.name }))} />
               </>
             )}
           </div>

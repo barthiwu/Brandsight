@@ -17,12 +17,14 @@ export interface PipelineEvidenceRow {
   confidence: ConfidenceLevel;
   asset_id?: string;
   covered_asset_ids?: string[];
+  supports_dimensions?: DimensionKey[];
 }
 
 export function toEvidenceInsertRow(row: PipelineEvidenceRow, auditId: string) {
   const metadata: Record<string, unknown> = {};
   if (row.asset_id) metadata.asset_id = row.asset_id;
   if (row.covered_asset_ids && row.covered_asset_ids.length > 0) metadata.covered_asset_ids = row.covered_asset_ids;
+  if (row.supports_dimensions && row.supports_dimensions.length > 0) metadata.supports_dimensions = row.supports_dimensions;
   return {
     audit_id: auditId,
     dimension: row.dimension,

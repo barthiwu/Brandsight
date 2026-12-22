@@ -35,12 +35,12 @@ function escapeForExternalDataBlock(content: string): string {
   return content.replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-export function wrapExternalData(label: string, content: string | null | undefined): string {
+export function wrapExternalData(label: string, content: string | null | undefined, maxChars: number = 6000): string {
   if (!content || !content.trim()) {
     return `<EXTERNAL_DATA source="${label}">(not available)</EXTERNAL_DATA>`;
   }
   // Truncate defensively — untrusted content should never be able to blow
   // an unbounded amount of context/cost into a single call.
-  const truncated = content.length > 6000 ? `${content.slice(0, 6000)}…(truncated)` : content;
+  const truncated = content.length > maxChars ? `${content.slice(0, maxChars)}…(truncated)` : content;
   return `<EXTERNAL_DATA source="${label}">\n${escapeForExternalDataBlock(truncated)}\n</EXTERNAL_DATA>`;
 }

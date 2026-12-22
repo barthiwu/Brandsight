@@ -6,10 +6,13 @@ export function ScoreDisplay({
   score,
   band,
   confidence,
+  coverageNote,
 }: {
   score: number | null;
   band: string | null;
   confidence?: ConfidenceLevel;
+  /** e.g. "Based on 6 of 8 dimensions", shown when some dimensions could not be scored. */
+  coverageNote?: string;
 }) {
   return (
     <div className="flex flex-col items-center gap-3 rounded-xl border border-(--color-border) bg-(--color-surface) p-8 text-center">
@@ -22,6 +25,7 @@ export function ScoreDisplay({
         {band && <ScoreBandBadge band={band} />}
         {confidence && <ConfidenceBadge confidence={confidence} />}
       </div>
+      {coverageNote && <p className="text-xs text-(--color-text-secondary)">{coverageNote}</p>}
       {score == null && (
         <p className="max-w-sm text-xs text-(--color-text-secondary)">
           Not enough evidence was available to calculate a full overall score for this audit.
