@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { createClient } from "@/lib/supabase/server";
 import { AuditReportDocument } from "@/lib/pdf/AuditReportDocument";
+import { reportContentDisposition } from "@/lib/pdf/reportFilename";
 
 export const dynamic = "force-dynamic";
 
@@ -50,7 +51,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
   return new NextResponse(new Uint8Array(buffer), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="brandsight-audit-${auditId}.pdf"`,
+      "Content-Disposition": reportContentDisposition(brandName),
       "Cache-Control": "private, no-store",
     },
   });
