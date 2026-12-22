@@ -2,6 +2,7 @@ import "server-only";
 import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
 import { DIMENSION_LABELS, ALL_DIMENSION_KEYS, getScoreBand } from "@/lib/scoring/dimensions";
 import type { ConfidenceLevel, DimensionKey } from "@/types/database";
+import { normalizeActionPlan } from "@/lib/report/actionPlan";
 
 // Brand colors from spec §8, expressed as static hex (react-pdf has no
 // CSS custom property support).
@@ -33,7 +34,11 @@ const styles = StyleSheet.create({
   dimensionRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 6, borderBottom: `1px solid ${COLORS.border}` },
   dimensionLabel: { fontSize: 10, color: COLORS.text },
   dimensionScore: { fontSize: 10, fontWeight: 700, color: COLORS.navy },
+  dimensionBlock: { paddingVertical: 6, borderBottom: `1px solid ${COLORS.border}` },
+  dimensionSummary: { fontSize: 8.5, color: COLORS.textSecondary, marginTop: 3, lineHeight: 1.4 },
   findingItem: { marginBottom: 8 },
+  planStep: { fontSize: 9, color: COLORS.text, marginTop: 2, marginLeft: 8 },
+  planMeta: { fontSize: 8, color: COLORS.textSecondary, marginTop: 3, textTransform: "capitalize" },
   findingTitle: { fontSize: 10, fontWeight: 700, color: COLORS.text },
   findingDesc: { fontSize: 9, color: COLORS.textSecondary, marginTop: 2 },
   badge: { fontSize: 8, color: COLORS.textSecondary, marginBottom: 2 },
@@ -64,7 +69,8 @@ export interface AuditReportDocumentProps {
   dimensions: { dimension_key: DimensionKey; score: number | null; confidence: ConfidenceLevel; summary: string | null }[];
   findings: PdfFinding[];
   recommendations: PdfRecommendation[];
-  actionPlan30Day: { fixFirst?: { title: string; whyItMatters: string; actionSteps: string[] }[] } | null;
+  /** The stored plan_30_day JSON (fixFirst + week1..week4); shaped by normalizeActionPlan. */
+  actionPlan30Day: unknown;
 }
 
 function Header() {
@@ -102,6 +108,7 @@ export function AuditReportDocument(props: AuditReportDocumentProps) {
   const strengths = findings.filter((f) => f.type === "strength").slice(0, 5);
   const weaknesses = findings.filter((f) => f.type === "weakness").slice(0, 5);
   const dimensionByKey = new Map(dimensions.map((d) => [d.dimension_key, d]));
+  const planSections = normalizeActionPlan(actionPlan30Day);
 
   return (
     <Document title={`BrandSight Audit — ${brandName}`} author="BrandSight">
@@ -130,9 +137,12 @@ export function AuditReportDocument(props: AuditReportDocumentProps) {
         {ALL_DIMENSION_KEYS.map((key) => {
           const d = dimensionByKey.get(key);
           return (
-            <View key={key} style={styles.dimensionRow}>
-              <Text style={styles.dimensionLabel}>{DIMENSION_LABELS[key]}</Text>
-              <Text style={styles.dimensionScore}>{d?.score != null ? `${d.score}/100` : "N/A"}</Text>
+            <View key={key} style={styles.dimensionBlock} wrap={false}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                <Text style={styles.dimensionLabel}>{DIMENSION_LABELS[key]}</Text>
+                <Text style={styles.dimensionScore}>{d?.score != null ? `${d.score}/100` : "N/A"}</Text>
+              </View>
+              {d?.summary ? <Text style={styles.dimensionSummary}>{d.summary}</Text> : null}
             </View>
           );
         })}
@@ -182,13 +192,30 @@ export function AuditReportDocument(props: AuditReportDocumentProps) {
           </View>
         ))}
 
-        {actionPlan30Day?.fixFirst && actionPlan30Day.fixFirst.length > 0 && (
+        {planSections.length > 0 && (
           <>
-            <Text style={styles.h1}>30-Day Action Plan — Fix First</Text>
-            {actionPlan30Day.fixFirst.map((item, i) => (
-              <View key={i} style={styles.findingItem}>
-                <Text style={styles.findingTitle}>{item.title}</Text>
-                <Text style={styles.findingDesc}>{item.whyItMatters}</Text>
+            <Text style={styles.h1}>30-Day Action Plan</Text>
+            {planSections.map((section) => (
+              <View key={section.key}>
+                <Text style={styles.h2}>{section.label}</Text>
+                {section.items.map((item, i) => (
+                  <View key={i} style={styles.findingItem} wrap={false}>
+                    <Text style={styles.findingTitle}>{item.title}</Text>
+                    {item.whyItMatters ? <Text style={styles.findingDesc}>{item.whyItMatters}</Text> : null}
+                    {item.actionSteps.map((step, j) => (
+                      <Text key={j} style={styles.planStep}>
+                        • {step}
+                      </Text>
+                    ))}
+                    {item.expectedImpact || item.difficulty ? (
+                      <Text style={styles.planMeta}>
+                        {[item.expectedImpact ? `Impact: ${item.expectedImpact}` : null, item.difficulty ? `Difficulty: ${item.difficulty}` : null]
+                          .filter(Boolean)
+                          .join("   ·   ")}
+                      </Text>
+                    ) : null}
+                  </View>
+                ))}
               </View>
             ))}
           </>

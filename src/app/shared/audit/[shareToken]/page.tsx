@@ -7,6 +7,7 @@ import { ScoreDisplay } from "@/components/audit/ScoreDisplay";
 import { LeadCaptureForm } from "@/components/audit/LeadCaptureForm";
 import { DIMENSION_LABELS } from "@/lib/scoring/dimensions";
 import { getScoreBand } from "@/lib/scoring/dimensions";
+import { normalizeActionPlan } from "@/lib/report/actionPlan";
 import type { ConfidenceLevel, DimensionKey } from "@/types/database";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +30,7 @@ interface SharedReport {
   dimensions: { dimension_key: DimensionKey; score: number | null; confidence: ConfidenceLevel; summary: string | null }[];
   findings: { dimension_key: DimensionKey; type: "strength" | "weakness" | "opportunity"; title: string; description: string; confidence: ConfidenceLevel }[];
   recommendations: { dimension_key: DimensionKey; title: string; description: string; impact: string | null; difficulty: string | null; timeframe: string | null }[];
-  action_plan: { plan_30_day: { fixFirst?: { title: string; whyItMatters: string }[] } } | null;
+  action_plan: { plan_30_day: unknown } | null;
 }
 
 export default async function SharedAuditPage({ params }: SharedAuditPageProps) {
@@ -43,6 +44,7 @@ export default async function SharedAuditPage({ params }: SharedAuditPageProps) 
   if (error || !data) notFound();
 
   const report = data as unknown as SharedReport;
+  const actionPlanSections = normalizeActionPlan(report.action_plan?.plan_30_day);
 
   return (
     <div className="min-h-screen bg-(--color-bg) px-4 py-10 sm:px-6">
@@ -126,23 +128,30 @@ export default async function SharedAuditPage({ params }: SharedAuditPageProps) 
           </CardBody>
         </Card>
 
-        {report.action_plan?.plan_30_day?.fixFirst && report.action_plan.plan_30_day.fixFirst.length > 0 && (
-          <Card>
+        {actionPlanSections.map((section) => (
+          <Card key={section.key}>
             <CardHeader>
-              <CardTitle>Fix first</CardTitle>
+              <CardTitle>{section.key === "fixFirst" ? "30-day plan: fix first" : `30-day plan: ${section.label}`}</CardTitle>
             </CardHeader>
             <CardBody>
-              <ul className="flex flex-col gap-3">
-                {report.action_plan.plan_30_day.fixFirst.map((item, i) => (
+              <ul className="flex flex-col gap-4">
+                {section.items.map((item, i) => (
                   <li key={i}>
                     <p className="font-medium text-(--color-text)">{item.title}</p>
-                    <p className="text-sm text-(--color-text-secondary)">{item.whyItMatters}</p>
+                    {item.whyItMatters && <p className="text-sm text-(--color-text-secondary)">{item.whyItMatters}</p>}
+                    {item.actionSteps.length > 0 && (
+                      <ul className="mt-1 list-inside list-disc text-sm text-(--color-text)">
+                        {item.actionSteps.map((step, j) => (
+                          <li key={j}>{step}</li>
+                        ))}
+                      </ul>
+                    )}
                   </li>
                 ))}
               </ul>
             </CardBody>
           </Card>
-        )}
+        ))}
 
         <Card>
           <CardHeader>

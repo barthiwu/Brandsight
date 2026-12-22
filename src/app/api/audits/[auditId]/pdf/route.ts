@@ -44,7 +44,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
       dimensions: dimensions ?? [],
       findings: findings ?? [],
       recommendations: recommendations ?? [],
-      actionPlan30Day: (plan?.plan_30_day as { fixFirst?: { title: string; whyItMatters: string; actionSteps: string[] }[] }) ?? null,
+      actionPlan30Day: plan?.plan_30_day ?? null,
     })
   );
 

@@ -5,6 +5,7 @@ import { withUsageTracking } from "@/lib/ai/usageTracking";
 import { estimateCostUsd } from "@/lib/ai/costEstimate";
 import { notifyAdminOfPipelineFailure } from "@/lib/notifications/adminAlert";
 import { touchProcessingHeartbeat } from "@/lib/audits/staleSweep";
+import { dedupeFindings } from "./dedupeFindings";
 import { gatherAuditContext, buildEvidenceRows } from "./context";
 import { labelEvidenceRows, resolveEvidenceRefs } from "./evidenceLinking";
 import { analyzeAuditAssets } from "./assetPipeline";
@@ -125,7 +126,9 @@ export async function runAuditPipeline(auditId: string): Promise<void> {
     await supabase.from("audit_dimensions").upsert(dimensionRows, { onConflict: "audit_id,dimension_key" });
 
     // --- Stage 4: Findings ---
-    const findings = await runFindingsStage(dimensionAnalyses, labeledEvidence);
+    // Dedupe BEFORE anything indexes into this array (finding ids, and
+    // Stage 5's findingIndex), so the indexes stay consistent.
+    const findings = dedupeFindings(await runFindingsStage(dimensionAnalyses, labeledEvidence));
     await beat();
     const findingIds = findings.map(() => randomUUID());
     const findingRows = findings.map((f, i) => ({
