@@ -3,7 +3,7 @@ import type OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import type { z } from "zod";
 import { recordUsage } from "./usageTracking";
-import { getConfiguredTemperature, getOpenAIClient } from "./openaiClient";
+import { getConfiguredReasoningEffort, getConfiguredTemperature, getOpenAIClient } from "./openaiClient";
 import { getActiveModel, failoverFromUnavailableModel } from "./modelRegistry";
 import { isModelNotFoundError } from "./modelSelection";
 
@@ -20,6 +20,14 @@ export class AiStageError extends Error {
     super(message);
     this.name = "AiStageError";
   }
+}
+
+function describeError(err: unknown): { status?: unknown; code?: unknown; message: string } {
+  if (err && typeof err === "object") {
+    const e = err as { status?: unknown; code?: unknown; message?: unknown };
+    return { status: e.status, code: e.code, message: typeof e.message === "string" ? e.message : String(err) };
+  }
+  return { message: String(err) };
 }
 
 const MAX_ATTEMPTS = 3;
@@ -51,10 +59,12 @@ export async function callStructuredStage<T>(params: {
   // change between calls, so it is resolved per call, not at import time.
   let model = await getActiveModel();
   const temperature = getConfiguredTemperature();
+  const reasoningEffort = getConfiguredReasoningEffort();
 
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    const attemptStartedAt = Date.now();
     try {
       const response = await client.responses.parse({
         model,
@@ -62,6 +72,7 @@ export async function callStructuredStage<T>(params: {
         input: params.input,
         text: { format: zodTextFormat(params.schema, params.schemaName) },
         ...(temperature !== undefined ? { temperature } : {}),
+        ...(reasoningEffort !== undefined ? { reasoning: { effort: reasoningEffort } } : {}),
       });
 
       if (response.output_parsed === null) {
@@ -82,10 +93,23 @@ export async function callStructuredStage<T>(params: {
         recordUsage(response.usage.input_tokens, response.usage.output_tokens);
       }
 
+      // One line per successful AI call: where the time and tokens go in an
+      // audit, visible in the server logs without any extra tooling.
+      console.info(
+        `[ai:${params.stage}] ok in ${Date.now() - attemptStartedAt}ms model=${model} attempt=${attempt}` +
+          (response.usage ? ` tokens=${response.usage.input_tokens}in/${response.usage.output_tokens}out` : "")
+      );
+
       return revalidated.data;
     } catch (err) {
       lastError = err;
-      console.error(`[ai:${params.stage}] attempt ${attempt}/${MAX_ATTEMPTS} failed`, err);
+      // Log the useful fields only. Logging the whole error object dumped
+      // OpenAI's response headers (organization/project ids, cookies) into the
+      // logs on every failure.
+      console.error(
+        `[ai:${params.stage}] attempt ${attempt}/${MAX_ATTEMPTS} failed after ${Date.now() - attemptStartedAt}ms`,
+        describeError(err)
+      );
 
       // The model itself is gone (retired/renamed/not granted): retrying the
       // same id can't succeed, so move to the fallback model and retry on it.

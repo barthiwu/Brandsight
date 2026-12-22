@@ -4,7 +4,7 @@ import { zodTextFormat } from "openai/helpers/zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Database } from "@/types/database";
 import { notifyAdminOfModelChange } from "@/lib/notifications/adminAlert";
-import { getConfiguredTemperature, getOpenAIClient } from "./openaiClient";
+import { getConfiguredReasoningEffort, getConfiguredTemperature, getOpenAIClient } from "./openaiClient";
 import { daysUntil, findNewerSameTierModels } from "./modelSelection";
 
 /**
@@ -235,6 +235,7 @@ const CanarySchema = z.object({
 export async function canaryTest(model: string): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
     const temperature = getConfiguredTemperature();
+    const reasoningEffort = getConfiguredReasoningEffort();
     const response = await getOpenAIClient().responses.parse(
       {
         model,
@@ -242,6 +243,7 @@ export async function canaryTest(model: string): Promise<{ ok: true } | { ok: fa
         input: 'Return status "ok", a score of 7, and two short notes confirming structured output works.',
         text: { format: zodTextFormat(CanarySchema, "ModelCanary") },
         ...(temperature !== undefined ? { temperature } : {}),
+        ...(reasoningEffort !== undefined ? { reasoning: { effort: reasoningEffort } } : {}),
       },
       { timeout: 90_000 }
     );
