@@ -198,7 +198,7 @@ export default async function ReportPage({ params }: ReportPageProps) {
         </Card>
       )}
 
-      <EvidenceLimitsCard lines={summarizeEvidenceLimits(evidence ?? [])} unscored={coverage?.unscored ?? []} />
+      <EvidenceLimitsCard lines={summarizeEvidenceLimits(evidence ?? [], 8, audit.audit_type)} unscored={coverage?.unscored ?? []} />
 
       <div className="flex justify-center">
         <Link href={`/audits/${auditId}/action-plan`} className="font-medium text-(--color-blue) hover:underline">

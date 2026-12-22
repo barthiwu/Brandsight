@@ -29,7 +29,13 @@ function tidy(content: string): string {
   return oneLine.length > MAX_LENGTH ? `${oneLine.slice(0, MAX_LENGTH - 1).trimEnd()}…` : oneLine;
 }
 
-export function summarizeEvidenceLimits(rows: EvidenceLimitRow[], max = 8): string[] {
+export const QUICK_AUDIT_LIMIT =
+  "This is a Quick audit: it is based on your own answers only. Your website, social profiles and any screenshots, graphics or videos are read and analysed in a Deep audit.";
+
+export function summarizeEvidenceLimits(rows: EvidenceLimitRow[], max = 8, auditType: "quick" | "deep" = "deep"): string[] {
+  // A Quick audit never reads or accepts anything, so listing individual
+  // "could not be read" rows would misdescribe it.
+  if (auditType === "quick") return [QUICK_AUDIT_LIMIT];
   const seen = new Set<string>();
   const out: string[] = [];
   for (const row of rows) {

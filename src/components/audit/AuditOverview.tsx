@@ -89,7 +89,7 @@ export async function AuditOverview({ auditId }: { auditId: string }) {
         </div>
       </div>
 
-      <EvidenceLimitsCard lines={summarizeEvidenceLimits(unavailableEvidence ?? [])} unscored={coverage?.unscored ?? []} />
+      <EvidenceLimitsCard lines={summarizeEvidenceLimits(unavailableEvidence ?? [], 8, audit.audit_type)} unscored={coverage?.unscored ?? []} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>

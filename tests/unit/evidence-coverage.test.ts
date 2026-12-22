@@ -96,3 +96,25 @@ describe("report coverage and limits", () => {
     expect(lines[0].length).toBeLessThanOrEqual(280);
   });
 });
+
+import { evidenceRulesFor } from "@/lib/ai/pipeline/evidenceRules";
+import { QUICK_AUDIT_LIMIT } from "@/lib/report/evidenceLimits";
+
+describe("evidence rules by audit type", () => {
+  it("a Quick audit is scored from the owner's answers and must not null out dimensions for lack of observation", () => {
+    const rules = evidenceRulesFor("quick");
+    expect(rules).toMatch(/QUICK audit/);
+    expect(rules).toMatch(/do not return null just because nothing was independently observed/);
+    expect(rules).not.toMatch(/need something actually OBSERVED/);
+  });
+
+  it("a Deep audit requires observed evidence for the six evidence-based dimensions", () => {
+    const rules = evidenceRulesFor("deep");
+    expect(rules).toMatch(/DEEP audit/);
+    expect(rules).toMatch(/need something actually OBSERVED/);
+  });
+
+  it("a Quick report explains itself in one line instead of listing unread profiles", () => {
+    expect(summarizeEvidenceLimits([{ evidence_status: "unavailable", content: "No website URL provided." }], 8, "quick")).toEqual([QUICK_AUDIT_LIMIT]);
+  });
+});

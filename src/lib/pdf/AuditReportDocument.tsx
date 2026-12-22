@@ -237,8 +237,9 @@ export function AuditReportDocument(props: AuditReportDocumentProps) {
               What This Audit Could Not See
             </Text>
             <Text style={styles.paragraph}>
-              Scores only reflect what was actually observed. These gaps are why some dimensions are marked N/A or carry
-              lower confidence; adding the missing material and running a new audit would include them.
+              {coverage && coverage.unscored.length > 0
+                ? "Scores only reflect what was actually observed. These gaps are why some dimensions are marked N/A or carry lower confidence; adding the missing material and running a new audit would include them."
+                : "What this audit was and was not based on."}
             </Text>
             {evidenceLimits.map((line, i) => (
               <Text key={i} style={styles.planStep}>

@@ -14,8 +14,9 @@ export function EvidenceLimitsCard({ lines, unscored }: { lines: string[]; unsco
       </CardHeader>
       <CardBody>
         <p className="mb-3 text-sm text-(--color-text-secondary)">
-          Scores only reflect what was actually observed. These gaps are why some dimensions show N/A or lower confidence.
-          Add the missing material and run a new audit to include them.
+          {unscored.length > 0
+            ? "Scores only reflect what was actually observed. These gaps are why some dimensions show N/A or lower confidence. Add the missing material and run a new audit to include them."
+            : "What this audit was and was not based on."}
         </p>
         {unscored.length > 0 && (
           <p className="mb-3 text-sm font-medium text-(--color-text)">Not scored: {unscored.join(", ")}</p>
