@@ -10,6 +10,7 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({}) }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({}) }));
 vi.mock("@/lib/ai/pipeline/runPipeline", () => ({ runAuditPipeline: async () => {} }));
 vi.mock("@/lib/audits/staleSweep", () => ({ sweepStaleAudits: async () => [] }));
+vi.mock("@/lib/security/usagePolicy", () => ({ checkUsageRateLimit: async () => ({ allowed: true, remaining: 1 }) }));
 vi.mock("@/lib/security/rateLimit", () => ({
   checkRateLimit: async () => ({ allowed: true, remaining: 1 }),
   RATE_LIMITS: { auditProcess: { limit: 5, windowSeconds: 3600 } },

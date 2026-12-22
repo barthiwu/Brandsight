@@ -4,7 +4,9 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAuditSchema, autosaveBatchSchema } from "@/lib/validation/schemas";
-import { checkRateLimit, RATE_LIMITS } from "@/lib/security/rateLimit";
+import { RATE_LIMITS } from "@/lib/security/rateLimit";
+import { checkUsageRateLimit, resolveUsagePolicy } from "@/lib/security/usagePolicy";
+import { effectiveAuditCap } from "@/lib/usage/grants";
 import { validateAuditReadiness } from "@/lib/questions/validate";
 import { buildAnswersWithBrandPrefill } from "@/lib/questions/prefill";
 
@@ -48,7 +50,7 @@ export async function createAuditAction(_prev: ActionState, formData: FormData):
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const rl = await checkRateLimit(`audit-create:${user.id}`, RATE_LIMITS.auditCreate);
+  const rl = await checkUsageRateLimit(user, `audit-create:${user.id}`, RATE_LIMITS.auditCreate);
   if (!rl.allowed) return { error: "You've created a lot of audits recently. Please try again later." };
 
   const { data, error } = await supabase
@@ -139,8 +141,14 @@ export async function submitAuditForProcessingAction(auditId: string): Promise<A
     return { error: "This audit has already been submitted." };
   }
 
+  // Admins and accounts an admin marked unlimited skip the cap entirely;
+  // accounts with bonus audits granted by an admin get them added on top of
+  // the free allowance (see lib/usage/grants.ts).
+  const policy = resolveUsagePolicy(user);
   const freeCap = MAX_FREE_AUDITS_PER_ACCOUNT[audit.audit_type];
-  if (freeCap > 0) {
+  const extra = audit.audit_type === "deep" ? policy.extraDeep : policy.extraQuick;
+  const cap = effectiveAuditCap(freeCap, extra, policy.isUnlimited);
+  if (cap !== null) {
     // Counts audits that were actually ever submitted for processing
     // (i.e. left "draft"), not abandoned drafts — starting and never
     // finishing an audit shouldn't burn the account's free quota.
@@ -150,10 +158,13 @@ export async function submitAuditForProcessingAction(auditId: string): Promise<A
       .eq("owner_id", user.id)
       .eq("audit_type", audit.audit_type)
       .in("status", ["ready", "processing", "completed", "failed"]);
-    if ((count ?? 0) >= freeCap) {
+    if ((count ?? 0) >= cap) {
       const label = audit.audit_type === "deep" ? "Deep Audit" : "Quick Audit";
       return {
-        error: `You've used all ${freeCap} free ${label}${freeCap === 1 ? "" : "s"} on this account. Contact us if you'd like to talk about ongoing access.`,
+        error:
+          extra > 0
+            ? `You've used all ${cap} ${label}${cap === 1 ? "" : "s"} available on this account. Contact us if you'd like to talk about ongoing access.`
+            : `You've used all ${cap} free ${label}${cap === 1 ? "" : "s"} on this account. Contact us if you'd like to talk about ongoing access.`,
       };
     }
   }

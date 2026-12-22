@@ -3,7 +3,9 @@
 import { randomUUID } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
 import { assetUploadMetaSchema } from "@/lib/validation/schemas";
-import { checkRateLimit, RATE_LIMITS } from "@/lib/security/rateLimit";
+import { MAX_ASSETS_PER_AUDIT, MAX_FRAMES_PER_VIDEO, parseAssetType } from "@/lib/assets/assetKinds";
+import { RATE_LIMITS } from "@/lib/security/rateLimit";
+import { checkUsageRateLimit } from "@/lib/security/usagePolicy";
 
 const BUCKET = process.env.STORAGE_BUCKET_NAME ?? "brand-assets";
 
@@ -27,10 +29,26 @@ export async function requestAssetUploadAction(
   auditId: string,
   fileName: string,
   mimeType: string,
-  fileSize: number
+  fileSize: number,
+  assetType: string = "brand_asset"
 ): Promise<RequestUploadResult> {
-  const parsed = assetUploadMetaSchema.safeParse({ audit_id: auditId, file_name: fileName, mime_type: mimeType, file_size: fileSize });
+  const parsed = assetUploadMetaSchema.safeParse({
+    audit_id: auditId,
+    file_name: fileName,
+    mime_type: mimeType,
+    file_size: fileSize,
+    asset_type: assetType,
+  });
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid file." };
+
+  // Only brand identity uploads may be PDFs, and video frames are always JPEG stills.
+  const { kind } = parseAssetType(parsed.data.asset_type);
+  if (kind !== "brand_asset" && parsed.data.mime_type === "application/pdf") {
+    return { ok: false, error: "PDFs can only be added as brand identity files." };
+  }
+  if (kind === "video_frame" && parsed.data.mime_type !== "image/jpeg") {
+    return { ok: false, error: "Video frames must be JPEG images." };
+  }
 
   const supabase = await createClient();
   const {
@@ -38,7 +56,7 @@ export async function requestAssetUploadAction(
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, error: "Not signed in." };
 
-  const rl = await checkRateLimit(`asset-upload:${user.id}`, RATE_LIMITS.assetUpload);
+  const rl = await checkUsageRateLimit(user, `asset-upload:${user.id}`, RATE_LIMITS.assetUpload);
   if (!rl.allowed) return { ok: false, error: "Too many uploads. Please try again later." };
 
   // Ownership is enforced by RLS on the insert below (the audit must
@@ -51,6 +69,27 @@ export async function requestAssetUploadAction(
   if (!audit || audit.owner_id !== user.id) return { ok: false, error: "Audit not found." };
   if (audit.audit_type !== "deep") return { ok: false, error: "Brand assets can only be uploaded for deep audits." };
   if (audit.status !== "draft") return { ok: false, error: "This audit is no longer accepting uploads." };
+
+  // Cost guard: every image is a paid vision call, so cap uploads per audit
+  // (and frames per video) however the client behaves.
+  const { count: assetCount } = await supabase
+    .from("audit_assets")
+    .select("id", { count: "exact", head: true })
+    .eq("audit_id", auditId);
+  if ((assetCount ?? 0) >= MAX_ASSETS_PER_AUDIT) {
+    return { ok: false, error: `You can add up to ${MAX_ASSETS_PER_AUDIT} files per audit. Remove one to add another.` };
+  }
+  if (kind === "video_frame") {
+    const { count: frameCount } = await supabase
+      .from("audit_assets")
+      .select("id", { count: "exact", head: true })
+      .eq("audit_id", auditId)
+      .eq("asset_type", parsed.data.asset_type);
+    if ((frameCount ?? 0) >= MAX_FRAMES_PER_VIDEO) {
+      return { ok: false, error: `A video can have at most ${MAX_FRAMES_PER_VIDEO} frames.` };
+    }
+  }
+
   const safeName = parsed.data.file_name.replace(/[^a-zA-Z0-9_.-]/g, "_").slice(0, 120);
   const path = `${user.id}/${auditId}/${randomUUID()}-${safeName}`;
 
@@ -66,7 +105,7 @@ export async function requestAssetUploadAction(
       storage_path: path,
       mime_type: parsed.data.mime_type,
       file_size: parsed.data.file_size,
-      asset_type: "brand_asset",
+      asset_type: parsed.data.asset_type,
       analysis_status: "pending",
     })
     .select("id")
@@ -79,8 +118,16 @@ export async function requestAssetUploadAction(
 
 export async function deleteAssetAction(assetId: string) {
   const supabase = await createClient();
-  const { data: asset } = await supabase.from("audit_assets").select("storage_path").eq("id", assetId).maybeSingle();
-  if (asset) {
+  // RLS scopes this lookup to the caller's own assets. Only draft audits
+  // may change their uploads: removing a file mid-analysis would race the
+  // pipeline that is reading it.
+  const { data: asset } = await supabase
+    .from("audit_assets")
+    .select("storage_path, audits(status)")
+    .eq("id", assetId)
+    .maybeSingle();
+  const status = (asset as unknown as { audits: { status: string } | null } | null)?.audits?.status;
+  if (asset && status === "draft") {
     await supabase.storage.from(BUCKET).remove([asset.storage_path]);
     await supabase.from("audit_assets").delete().eq("id", assetId);
   }

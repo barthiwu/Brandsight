@@ -3,7 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { runAuditPipeline } from "@/lib/ai/pipeline/runPipeline";
-import { checkRateLimit, RATE_LIMITS } from "@/lib/security/rateLimit";
+import { RATE_LIMITS } from "@/lib/security/rateLimit";
+import { checkUsageRateLimit } from "@/lib/security/usagePolicy";
 import { notifyAdminOfCapacityOverrun, notifyAdminOfPipelineFailure } from "@/lib/notifications/adminAlert";
 import { sweepStaleAudits } from "@/lib/audits/staleSweep";
 import type { Database } from "@/types/database";
@@ -133,7 +134,7 @@ export async function POST(_request: Request, { params }: RouteParams) {
     return NextResponse.json({ error: "Audit not found." }, { status: 404 });
   }
 
-  const rl = await checkRateLimit(`audit-process:${user.id}`, RATE_LIMITS.auditProcess);
+  const rl = await checkUsageRateLimit(user, `audit-process:${user.id}`, RATE_LIMITS.auditProcess);
   if (!rl.allowed) {
     return NextResponse.json({ error: "Too many processing requests. Please try again shortly." }, { status: 429 });
   }
