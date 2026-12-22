@@ -18,6 +18,8 @@ export type QuestionType =
 export interface QuestionOption {
   value: string;
   label: string;
+  /** Optional heading; options sharing a group render under one <optgroup>. */
+  group?: string;
 }
 
 export interface QuestionDefinition {
@@ -67,12 +69,33 @@ export const CHANNEL_OPTIONS: QuestionOption[] = [
   { value: "offline", label: "Offline / in-person" },
 ];
 
+// Budget ranges in the four currencies BrandSight's users mostly think in.
+// Stored values are plain tier keys, and the USD keys (under_500, 500_2000,
+// 2000_10000, over_10000) are deliberately unchanged so budgets saved before
+// multi-currency support stay valid. The budget isn't sent to the AI, so
+// adding a currency is a UI-only change.
+//
+// Naira tiers start lower than a straight USD conversion on purpose: a
+// small Lagos business spending a few hundred thousand naira a month is a
+// meaningful budget, and a $500 floor would put most of them in "under".
 export const BUDGET_RANGE_OPTIONS: QuestionOption[] = [
   { value: "none", label: "No dedicated budget" },
-  { value: "under_500", label: "Under $500/month" },
-  { value: "500_2000", label: "$500 - $2,000/month" },
-  { value: "2000_10000", label: "$2,000 - $10,000/month" },
-  { value: "over_10000", label: "Over $10,000/month" },
+  { value: "ngn_under_100k", label: "Under ₦100,000/month", group: "Nigerian Naira (₦)" },
+  { value: "ngn_100k_500k", label: "₦100,000 - ₦500,000/month", group: "Nigerian Naira (₦)" },
+  { value: "ngn_500k_2m", label: "₦500,000 - ₦2,000,000/month", group: "Nigerian Naira (₦)" },
+  { value: "ngn_over_2m", label: "Over ₦2,000,000/month", group: "Nigerian Naira (₦)" },
+  { value: "under_500", label: "Under $500/month", group: "US Dollar ($)" },
+  { value: "500_2000", label: "$500 - $2,000/month", group: "US Dollar ($)" },
+  { value: "2000_10000", label: "$2,000 - $10,000/month", group: "US Dollar ($)" },
+  { value: "over_10000", label: "Over $10,000/month", group: "US Dollar ($)" },
+  { value: "eur_under_500", label: "Under €500/month", group: "Euro (€)" },
+  { value: "eur_500_2000", label: "€500 - €2,000/month", group: "Euro (€)" },
+  { value: "eur_2000_10000", label: "€2,000 - €10,000/month", group: "Euro (€)" },
+  { value: "eur_over_10000", label: "Over €10,000/month", group: "Euro (€)" },
+  { value: "gbp_under_500", label: "Under £500/month", group: "British Pound (£)" },
+  { value: "gbp_500_2000", label: "£500 - £2,000/month", group: "British Pound (£)" },
+  { value: "gbp_2000_10000", label: "£2,000 - £10,000/month", group: "British Pound (£)" },
+  { value: "gbp_over_10000", label: "Over £10,000/month", group: "British Pound (£)" },
   { value: "undisclosed", label: "Prefer not to say" },
 ];
 

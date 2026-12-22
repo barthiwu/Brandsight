@@ -152,8 +152,38 @@ interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   label: string;
   error?: string;
   description?: string;
-  options: { value: string; label: string }[];
+  options: { value: string; label: string; group?: string }[];
   placeholder?: string;
+}
+
+// Options with a `group` render under a native <optgroup> (a group appears
+// where its first option sits); options without one render as before.
+function renderSelectOptions(options: { value: string; label: string; group?: string }[]) {
+  const nodes: ReactNode[] = [];
+  const seenGroups = new Set<string>();
+  for (const opt of options) {
+    if (!opt.group) {
+      nodes.push(
+        <option key={opt.value} value={opt.value}>
+          {opt.label}
+        </option>
+      );
+    } else if (!seenGroups.has(opt.group)) {
+      seenGroups.add(opt.group);
+      nodes.push(
+        <optgroup key={`group:${opt.group}`} label={opt.group}>
+          {options
+            .filter((o) => o.group === opt.group)
+            .map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+        </optgroup>
+      );
+    }
+  }
+  return nodes;
 }
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(
@@ -174,11 +204,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
               {placeholder}
             </option>
           )}
-          {options.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
+          {renderSelectOptions(options)}
         </select>
       </FieldWrapper>
     );
