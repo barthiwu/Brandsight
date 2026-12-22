@@ -155,11 +155,14 @@ export async function resendConfirmationAction(_prev: AuthActionState, formData:
   if (!rl.allowed) return { error: "Too many attempts. Please try again later." };
 
   const supabase = await createClient();
-  await supabase.auth.resend({
+  const { error } = await supabase.auth.resend({
     type: "signup",
     email: parsed.data.email,
     options: { emailRedirectTo: `${process.env.NEXT_PUBLIC_APP_URL}/auth/callback` },
   });
+  // The response to the user stays generic (no account enumeration), but a
+  // failure here (SMTP not configured, rate limit) must be visible in logs.
+  if (error) console.error("[resendConfirmationAction] failed", { code: error.code, status: error.status, message: error.message });
 
   return { success: "If that account exists and isn't confirmed yet, a new confirmation email is on its way." };
 }
@@ -172,9 +175,12 @@ export async function forgotPasswordAction(_prev: AuthActionState, formData: For
   if (!rl.allowed) return { error: "Too many attempts. Please try again later." };
 
   const supabase = await createClient();
-  await supabase.auth.resetPasswordForEmail(parsed.data.email, {
+  const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
     redirectTo: `${process.env.NEXT_PUBLIC_APP_URL}/auth/callback?next=/reset-password`,
   });
+  // Still returns the same generic message below, but log the real reason
+  // (SMTP misconfigured, email rate limit, etc.) so it shows in server logs.
+  if (error) console.error("[forgotPasswordAction] failed", { code: error.code, status: error.status, message: error.message });
 
   // Always return success regardless of whether the email exists, to avoid
   // leaking which addresses have accounts.
