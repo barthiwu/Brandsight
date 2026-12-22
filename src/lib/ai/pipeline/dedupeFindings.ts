@@ -40,10 +40,16 @@ export function jaccard(a: Set<string>, b: Set<string>): number {
 
 export const DUPLICATE_SIMILARITY_THRESHOLD = 0.55;
 
+/** A weakness and an opportunity about the same thing are one problem, worded two ways. */
+const familyOf = (type: string) => (type === "weakness" || type === "opportunity" ? "improvement" : type);
+
 /**
- * Drops later findings that repeat an earlier finding of the same type.
- * Order is preserved and the first occurrence wins. Different types never
- * merge (a strength and a weakness can legitimately discuss one topic).
+ * Drops later findings that repeat an earlier one. Order is preserved and
+ * the first occurrence wins, except that a weakness replaces an earlier
+ * opportunity that says the same thing (the weakness is the plainer
+ * statement of the problem). Weaknesses and opportunities count as the same
+ * family; a strength never merges with either (a strength and a weakness
+ * can legitimately discuss one topic).
  */
 export function dedupeFindings<T extends { type: string; description: string }>(
   findings: T[],
@@ -52,8 +58,14 @@ export function dedupeFindings<T extends { type: string; description: string }>(
   const kept: { finding: T; tokens: Set<string> }[] = [];
   for (const finding of findings) {
     const tokens = significantTokens(finding.description);
-    const isDuplicate = kept.some((k) => k.finding.type === finding.type && jaccard(k.tokens, tokens) >= threshold);
-    if (!isDuplicate) kept.push({ finding, tokens });
+    const family = familyOf(finding.type);
+    const match = kept.find((k) => familyOf(k.finding.type) === family && jaccard(k.tokens, tokens) >= threshold);
+    if (!match) {
+      kept.push({ finding, tokens });
+    } else if (match.finding.type === "opportunity" && finding.type === "weakness") {
+      match.finding = finding;
+      match.tokens = tokens;
+    }
   }
   return kept.map((k) => k.finding);
 }

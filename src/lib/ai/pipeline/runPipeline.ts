@@ -23,7 +23,8 @@ import { runActionPlanStage } from "./stage8-actionplan";
 import { computeDimensionScore, computeOverallScore, calculateConfidence, calculateOverallConfidence } from "@/lib/scoring/engine";
 import { computePriorityScore, rankByPriority, rankStrengthsAndWeaknesses } from "@/lib/scoring/priority";
 import { ALL_DIMENSION_KEYS, DIMENSION_LABELS } from "@/lib/scoring/dimensions";
-import { NOT_SCORED_REASON, confidenceCeilingForCoverage, dimensionsToLeaveUnscored } from "@/lib/scoring/coverage";
+import { EVIDENCE_REQUIRED, NOT_SCORED_REASON, confidenceCeilingForCoverage, dimensionsToLeaveUnscored } from "@/lib/scoring/coverage";
+import { confidenceFromEvidence } from "@/lib/scoring/evidenceConfidence";
 import type { DimensionKey, ConfidenceLevel } from "@/types/database";
 
 /**
@@ -188,14 +189,33 @@ export async function runAuditPipeline(auditId: string): Promise<void> {
     const dimensionConfidences: ConfidenceLevel[] = [];
     const dimensionRows = dimensionAnalyses.map((analysis) => {
       const scored = computeDimensionScore(analysis.dimensionKey, analysis.subcriteria);
-      const confidence = calculateConfidence({
-        observed: analysis.evidenceObservedCount,
-        provided: analysis.evidenceProvidedCount,
-        inferred: analysis.evidenceInferredCount,
-        unavailable: analysis.evidenceUnavailableCount,
-      });
+      // Deep audits: confidence follows the evidence actually observed for
+      // this dimension. Positioning and Audience rest on the owner's own
+      // answers by design, and Quick audits are owner-reported, so those
+      // keep the count-based rule.
+      const useEvidenceConfidence = ctx.audit.audit_type === "deep" && EVIDENCE_REQUIRED.includes(analysis.dimensionKey);
+      const confidence: ConfidenceLevel =
+        useEvidenceConfidence && scored.score === null
+          ? "low"
+          : useEvidenceConfidence
+            ? confidenceFromEvidence(
+                analysis.dimensionKey,
+                evidenceRows.map((r) => ({
+                  dimension: r.dimension,
+                  evidence_status: r.evidence_status,
+                  confidence: r.confidence,
+                  supports_dimensions: (r as { supports_dimensions?: DimensionKey[] }).supports_dimensions,
+                }))
+              )
+            : calculateConfidence({
+                observed: analysis.evidenceObservedCount,
+                provided: analysis.evidenceProvidedCount,
+                inferred: analysis.evidenceInferredCount,
+                unavailable: analysis.evidenceUnavailableCount,
+              });
       dimensionScores[analysis.dimensionKey] = scored.score;
-      dimensionConfidences.push(confidence);
+      // A dimension that was not scored says nothing about confidence in the score.
+      if (scored.score !== null) dimensionConfidences.push(confidence);
       return {
         audit_id: auditId,
         dimension_key: analysis.dimensionKey,
@@ -210,7 +230,7 @@ export async function runAuditPipeline(auditId: string): Promise<void> {
     // --- Stage 4: Findings ---
     // Dedupe BEFORE anything indexes into this array (finding ids, and
     // Stage 5's findingIndex), so the indexes stay consistent.
-    const findings = dedupeFindings(await runFindingsStage(dimensionAnalyses, labeledEvidence));
+    const findings = dedupeFindings(await runFindingsStage(dimensionAnalyses, labeledEvidence, { websiteProvided: Boolean(ctx.brand.website_url?.trim()) }));
     await beat();
     const findingIds = findings.map(() => randomUUID());
     const findingRows = findings.map((f, i) => ({

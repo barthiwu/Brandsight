@@ -28,6 +28,14 @@ describe("dedupeFindings", () => {
     expect(dedupeFindings([strength, weak])).toEqual([strength, weak]);
   });
 
+  it("treats a weakness and an opportunity about the same thing as one, keeping the weakness", () => {
+    const text = "The visible messaging gives no concrete customer outcome, only a broad design idea.";
+    const opp = { type: "opportunity", title: "o", description: text };
+    const weak = { type: "weakness", title: "w", description: text };
+    expect(dedupeFindings([opp, weak])).toEqual([weak]);
+    expect(dedupeFindings([weak, opp])).toEqual([weak]);
+  });
+
   it("preserves order and handles empty input", () => {
     expect(dedupeFindings([])).toEqual([]);
     const only = weakness("t", "A single finding about something unique.");
