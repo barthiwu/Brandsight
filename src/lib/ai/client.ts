@@ -6,6 +6,7 @@ import { recordUsage } from "./usageTracking";
 import { getConfiguredReasoningEffort, getConfiguredTemperature, getOpenAIClient } from "./openaiClient";
 import { getActiveModel, failoverFromUnavailableModel } from "./modelRegistry";
 import { isModelNotFoundError } from "./modelSelection";
+import { isBillingLimitError } from "./spendGuard";
 
 // getOpenAIClient used to live here; re-exported so existing imports keep working.
 export { getOpenAIClient };
@@ -110,6 +111,10 @@ export async function callStructuredStage<T>(params: {
         `[ai:${params.stage}] attempt ${attempt}/${MAX_ATTEMPTS} failed after ${Date.now() - attemptStartedAt}ms`,
         describeError(err)
       );
+
+      // A billing/spend-limit refusal can't succeed on retry, and retrying
+      // just burns time and requests: stop at once.
+      if (isBillingLimitError(err)) break;
 
       // The model itself is gone (retired/renamed/not granted): retrying the
       // same id can't succeed, so move to the fallback model and retry on it.

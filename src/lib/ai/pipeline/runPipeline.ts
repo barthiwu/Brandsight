@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { withUsageTracking } from "@/lib/ai/usageTracking";
 import { estimateCostUsd } from "@/lib/ai/costEstimate";
+import { userFacingFailureMessage } from "@/lib/ai/spendGuard";
 import { notifyAdminOfPipelineFailure } from "@/lib/notifications/adminAlert";
 import { touchProcessingHeartbeat } from "@/lib/audits/staleSweep";
 import { dedupeFindings } from "./dedupeFindings";
@@ -334,7 +335,9 @@ export async function runAuditPipeline(auditId: string): Promise<void> {
       .from("audits")
       .update({
         status: "failed",
-        processing_error: message,
+        // A billing-limit refusal gets a calm message for the customer;
+        // the admin alert below still carries the real error.
+        processing_error: userFacingFailureMessage(err, message),
       })
       .eq("id", auditId);
     // Best-effort, non-blocking — see adminAlert.ts. Previously a

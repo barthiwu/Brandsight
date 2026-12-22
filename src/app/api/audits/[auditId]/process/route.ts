@@ -4,7 +4,9 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { runAuditPipeline } from "@/lib/ai/pipeline/runPipeline";
 import { RATE_LIMITS } from "@/lib/security/rateLimit";
-import { checkUsageRateLimit } from "@/lib/security/usagePolicy";
+import { checkUsageRateLimit, resolveUsagePolicy } from "@/lib/security/usagePolicy";
+import { getDailyBudgetStatus } from "@/lib/ai/dailyBudget";
+import { BUDGET_PAUSED_MESSAGE } from "@/lib/ai/spendGuard";
 import { notifyAdminOfCapacityOverrun, notifyAdminOfPipelineFailure } from "@/lib/notifications/adminAlert";
 import { sweepStaleAudits } from "@/lib/audits/staleSweep";
 import type { Database } from "@/types/database";
@@ -146,6 +148,23 @@ export async function POST(_request: Request, { params }: RouteParams) {
   }
 
   const admin = createAdminClient();
+
+  // Daily spend cap: pause NEW audits once today's estimated AI spend hits
+  // DAILY_AI_BUDGET_USD. Admins and unlimited accounts are exempt (testing
+  // and team work), and the audit is failed with a calm message so the
+  // person can retry tomorrow instead of being stranded on "Analyzing".
+  if (!resolveUsagePolicy(user).isUnlimited) {
+    const budget = await getDailyBudgetStatus(admin);
+    if (budget.overBudget) {
+      await admin.from("audits").update({ status: "failed", processing_error: BUDGET_PAUSED_MESSAGE }).eq("id", auditId);
+      void notifyAdminOfPipelineFailure(
+        auditId,
+        `Daily AI budget reached ($${budget.spentUsd.toFixed(2)} of $${budget.budgetUsd?.toFixed(2)}). New audits are paused until 00:00 UTC. Raise DAILY_AI_BUDGET_USD to resume sooner.`
+      );
+      return NextResponse.json({ status: "failed", note: "Daily budget reached." });
+    }
+  }
+
   const { acquired, admittedOverCapacity, lockError } = await acquireProcessingSlot(admin, auditId);
 
   if (lockError) {
