@@ -1,5 +1,6 @@
 import "server-only";
 import { fetchPublicPage } from "./websiteFetcher";
+import { MAX_SOCIAL_LOOKUPS_PER_AUDIT, lookupSocialViaWebSearch, socialWebLookupEnabled } from "./socialWebLookup";
 import {
   type SocialSource,
   failedSnapshot,
@@ -43,6 +44,7 @@ export async function gatherSocialEvidence(sources: SocialSource[]): Promise<Soc
   const rows: SocialEvidenceRow[] = [];
   const seen = new Set<string>();
   let read = 0;
+  let lookups = 0;
 
   for (const source of sources) {
     const target = resolveSocialTarget(source.platform, source.handleOrUrl);
@@ -75,7 +77,17 @@ export async function gatherSocialEvidence(sources: SocialSource[]): Promise<Soc
       continue;
     }
     read += 1;
-    rows.push(formatSocialProfileEvidence(await readSocialProfile(target), source.owner));
+    let row = formatSocialProfileEvidence(await readSocialProfile(target), source.owner);
+
+    // The page itself is behind a login wall. A person would simply search
+    // the username, so do that: the public listing often shows the bio and
+    // headline numbers. Recorded as partial and second-hand, never as a read.
+    if (row.blocked && socialWebLookupEnabled() && lookups < MAX_SOCIAL_LOOKUPS_PER_AUDIT) {
+      lookups += 1;
+      const found = await lookupSocialViaWebSearch(target, source.owner);
+      if (found) row = found;
+    }
+    rows.push(source.profileId ? { ...row, profileId: source.profileId } : row);
   }
   return rows;
 }

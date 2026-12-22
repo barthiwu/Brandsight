@@ -60,6 +60,8 @@ export interface AssetEvidenceRow {
   kind: AssetKind;
   /** Other dimensions this observed evidence genuinely informs (used for evidence coverage). */
   supports_dimensions?: DimensionKey[];
+  /** For a screenshot of one listed social account: that account's id (matches it against a profile that could not be read directly). */
+  profile_id?: string | null;
 }
 
 /** Dimensions, besides its own, that an observed upload of this kind genuinely informs. */
@@ -106,7 +108,14 @@ async function markStatus(supabase: AdminClient, assetId: string, status: "analy
 }
 
 /** One image or PDF: brand asset, social screenshot or graphic. */
-async function analyzeSingleAsset(supabase: AdminClient, asset: Asset, kind: AssetKind): Promise<AssetEvidenceRow> {
+async function analyzeSingleAsset(
+  supabase: AdminClient,
+  asset: Asset,
+  kind: AssetKind,
+  /** e.g. "Instagram @blitzdesigns" for a screenshot tied to one listed account. */
+  profileLabel: string | null = null,
+  profileId: string | null = null
+): Promise<AssetEvidenceRow> {
   const { bytes, base64Data } = await downloadAsset(supabase, asset);
 
   // Security fix: mime_type is whatever Content-Type the browser (or
@@ -135,6 +144,9 @@ async function analyzeSingleAsset(supabase: AdminClient, asset: Asset, kind: Ass
     let isBusinessDocument = false;
     if (kind === "social_screenshot") {
       content = formatSocialScreenshotForEvidence(asset.file_name, await analyzeSocialScreenshot(params));
+      // Say which listed account this screenshot belongs to, so the report
+      // never mixes up the business's Instagram with its TikTok.
+      if (profileLabel) content = `[Screenshot of the business's ${profileLabel} profile]\n${content}`;
       // A single snapshot the owner chose to share: real, but not a full picture.
       confidence = "medium";
     } else if (kind === "graphic") {
@@ -155,6 +167,7 @@ async function analyzeSingleAsset(supabase: AdminClient, asset: Asset, kind: Ass
       evidence_status: isBusinessDocument ? "inferred" : "observed",
       confidence: isBusinessDocument ? "low" : confidence,
       supports_dimensions: isBusinessDocument ? [] : supportsForKind(kind),
+      profile_id: profileId,
       content,
     };
   }
@@ -301,7 +314,11 @@ async function analyzeCompetitorUnit(supabase: AdminClient, shots: Asset[], comp
 export async function analyzeAuditAssets(
   assets: Asset[],
   /** Competitor names by competitor id, for labelling competitor screenshot groups. */
-  competitorNames: Map<string, string> = new Map()
+  competitorNames: Map<string, string> = new Map(),
+  /** Labels like "Instagram @handle" by social profile id, for labelling per-account screenshots. */
+  profileLabels: Map<string, string> = new Map(),
+  /** Called after each unit so a long run keeps proving it is making progress. */
+  onProgress?: () => Promise<void> | void
 ): Promise<AssetEvidenceRow[]> {
   if (assets.length === 0) return [];
 
@@ -316,7 +333,10 @@ export async function analyzeAuditAssets(
         const competitorId = parseAssetType(unit.assets[0].asset_type).groupId ?? "";
         evidence.push(await analyzeCompetitorUnit(supabase, unit.assets, competitorNames.get(competitorId) ?? "a competitor"));
       } else {
-        evidence.push(await analyzeSingleAsset(supabase, unit.assets[0], unit.kind));
+        const profileId = unit.kind === "social_screenshot" ? parseAssetType(unit.assets[0].asset_type).groupId : null;
+        evidence.push(
+          await analyzeSingleAsset(supabase, unit.assets[0], unit.kind, profileId ? (profileLabels.get(profileId) ?? null) : null, profileId)
+        );
       }
     } catch (err) {
       console.error(`[pipeline] asset analysis failed for ${unit.kind} ${unit.assets[0].id}`, err);
@@ -330,6 +350,15 @@ export async function analyzeAuditAssets(
         covered_asset_ids: unit.assets.slice(1).map((a) => a.id),
       });
       for (const asset of unit.assets) await markStatus(supabase, asset.id, "failed");
+    }
+    // Heartbeat: with up to ~70 images the analysis can run for minutes, and
+    // the stale-audit sweep must not mistake that for a dead audit.
+    if (onProgress) {
+      try {
+        await onProgress();
+      } catch {
+        /* a failed heartbeat must never fail the analysis */
+      }
     }
   }
 

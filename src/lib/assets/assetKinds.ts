@@ -4,8 +4,10 @@
 //
 // `audit_assets.asset_type` is a free-text column, so kinds are encoded
 // there without a migration:
-//   brand_asset | social_screenshot | graphic | video_frame:<groupId>
-//   | competitor_screenshot:<competitorId>
+//   brand_asset | social_screenshot[:<socialProfileId>] | graphic
+//   | video_frame:<groupId> | competitor_screenshot:<competitorId>
+// A social screenshot may be tied to one listed profile (so each account has
+// its own 1-3 screenshots); the untagged form is only for older drafts.
 // A video is never uploaded itself. The browser samples a handful of still
 // frames from it and uploads those as "video_frame" assets that share one
 // groupId, which the pipeline analyses together as one video.
@@ -16,12 +18,16 @@ export const ASSET_KINDS = ["brand_asset", "social_screenshot", "graphic", "vide
 export type AssetKind = (typeof ASSET_KINDS)[number];
 
 /** Total uploads per audit. Each image costs a vision call, so this is a cost guard. */
-export const MAX_ASSETS_PER_AUDIT = 40;
+export const MAX_ASSETS_PER_AUDIT = 70;
 /** Screenshots of ONE competitor's social pages. */
 export const MAX_SCREENSHOTS_PER_COMPETITOR = 4;
-export const MAX_FRAMES_PER_VIDEO = 8;
-export const DEFAULT_FRAME_COUNT = 6;
-export const MAX_VIDEOS_PER_AUDIT = 3;
+/** Screenshots of ONE of the business's own listed social accounts. */
+export const MAX_SCREENSHOTS_PER_PROFILE = 3;
+export const MAX_FRAMES_PER_VIDEO = 15;
+export const DEFAULT_FRAME_COUNT = 12;
+export const MAX_VIDEOS_PER_AUDIT = 2;
+/** Longest video accepted (5 minutes). Checked in the browser and again from the frame timestamps on the server. */
+export const MAX_VIDEO_SECONDS = 5 * 60;
 /** Videos are read in the browser and never uploaded, so this is only a "will it load" guard. */
 export const MAX_VIDEO_FILE_BYTES = 500 * 1024 * 1024;
 
@@ -35,10 +41,15 @@ export const ASSET_KIND_LABELS: Record<AssetKind, string> = {
 
 const VIDEO_PREFIX = "video_frame:";
 const COMPETITOR_PREFIX = "competitor_screenshot:";
+const SOCIAL_PREFIX = "social_screenshot:";
 const GROUP_ID_PATTERN = /^[a-z0-9]{6,16}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export function buildAssetType(kind: AssetKind, groupId?: string): string {
+  if (kind === "social_screenshot" && groupId) {
+    if (!UUID_PATTERN.test(groupId)) throw new Error("Social screenshots need a valid profile id.");
+    return `${SOCIAL_PREFIX}${groupId}`;
+  }
   if (kind === "competitor_screenshot") {
     if (!groupId || !UUID_PATTERN.test(groupId)) throw new Error("Competitor screenshots need a competitor id.");
     return `${COMPETITOR_PREFIX}${groupId}`;
@@ -52,6 +63,7 @@ export function isValidAssetType(raw: unknown): raw is string {
   if (typeof raw !== "string") return false;
   if (raw === "brand_asset" || raw === "social_screenshot" || raw === "graphic") return true;
   if (raw.startsWith(COMPETITOR_PREFIX)) return UUID_PATTERN.test(raw.slice(COMPETITOR_PREFIX.length));
+  if (raw.startsWith(SOCIAL_PREFIX)) return UUID_PATTERN.test(raw.slice(SOCIAL_PREFIX.length));
   return raw.startsWith(VIDEO_PREFIX) && GROUP_ID_PATTERN.test(raw.slice(VIDEO_PREFIX.length));
 }
 
@@ -60,6 +72,7 @@ export function parseAssetType(raw: string | null | undefined): { kind: AssetKin
   if (typeof raw === "string" && isValidAssetType(raw)) {
     if (raw.startsWith(VIDEO_PREFIX)) return { kind: "video_frame", groupId: raw.slice(VIDEO_PREFIX.length) };
     if (raw.startsWith(COMPETITOR_PREFIX)) return { kind: "competitor_screenshot", groupId: raw.slice(COMPETITOR_PREFIX.length) };
+    if (raw.startsWith(SOCIAL_PREFIX)) return { kind: "social_screenshot", groupId: raw.slice(SOCIAL_PREFIX.length) };
     return { kind: raw as AssetKind, groupId: null };
   }
   return { kind: "brand_asset", groupId: null };
@@ -87,6 +100,12 @@ export function dimensionForKind(kind: AssetKind): DimensionKey {
 }
 
 // --- Video frame sampling -------------------------------------------------
+
+/** True when a frame's timestamp (from its file name) is past the video length limit, with a few seconds of slack. */
+export function frameExceedsVideoLimit(frameFileName: string): boolean {
+  const parsed = parseFrameFileName(frameFileName);
+  return parsed !== null && parsed.seconds > MAX_VIDEO_SECONDS + 5;
+}
 
 export function formatTimestamp(totalSeconds: number): string {
   const s = Math.max(0, Math.floor(totalSeconds));

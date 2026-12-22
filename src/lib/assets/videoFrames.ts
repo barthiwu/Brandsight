@@ -1,7 +1,7 @@
 // Browser-only: samples still frames from a video the user picked, so the
 // video itself never has to be uploaded or processed on the server. Frames
 // come back as JPEG blobs ready to upload as "video_frame" assets.
-import { DEFAULT_FRAME_COUNT, pickFrameTimes } from "./assetKinds";
+import { DEFAULT_FRAME_COUNT, MAX_VIDEO_SECONDS, formatTimestamp, pickFrameTimes } from "./assetKinds";
 
 export interface ExtractedFrame {
   blob: Blob;
@@ -45,6 +45,12 @@ export async function extractVideoFrames(
 
     const { duration, videoWidth, videoHeight } = video;
     if (!Number.isFinite(duration) || duration <= 0 || !videoWidth || !videoHeight) throw new Error(UNREADABLE);
+    // A length cap keeps one huge file from tying up the browser and the audit.
+    if (duration > MAX_VIDEO_SECONDS + 1) {
+      throw new Error(
+        `That video is ${formatTimestamp(duration)} long. Videos can be at most ${formatTimestamp(MAX_VIDEO_SECONDS)}. Trim it or pick a shorter one.`
+      );
+    }
 
     const scale = Math.min(1, maxWidth / videoWidth);
     const canvas = document.createElement("canvas");

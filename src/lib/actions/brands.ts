@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { deleteAssetAction } from "@/lib/actions/assets";
 import {
   brandSchema,
   brandAudienceSchema,
@@ -240,6 +241,55 @@ export async function addCompetitorAction(brandId: string, _prev: ActionState, f
   return { success: "Competitor added." };
 }
 
+/**
+ * Removes the screenshots tied to an account (a competitor or a listed
+ * social profile) when that account is removed, so they don't sit unused
+ * against the audit's file limit. Only drafts can change their uploads;
+ * deleteAssetAction enforces that and the owner scope itself.
+ */
+async function removeTaggedScreenshots(supabase: Awaited<ReturnType<typeof createClient>>, assetType: string) {
+  const { data } = await supabase.from("audit_assets").select("id").eq("asset_type", assetType).limit(60);
+  await Promise.all((data ?? []).map((row) => deleteAssetAction(row.id)));
+}
+
+export async function updateCompetitorAction(
+  brandId: string,
+  competitorId: string,
+  _prev: ActionState,
+  formData: FormData
+): Promise<ActionState> {
+  const parsed = competitorSchema.safeParse({
+    name: formData.get("name"),
+    url: formData.get("url") ?? "",
+    social_handle: formData.get("social_handle") ?? "",
+    notes: formData.get("notes") ?? "",
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid competitor" };
+
+  const supabase = await createClient();
+  const { user, brand } = await requireOwnedBrand(supabase, brandId);
+  if (!user) redirect("/login");
+  if (!brand) return { error: "Brand not found." };
+
+  // Scoped to brand_id as well as the competitor's own id, same as remove:
+  // an id that isn't on this brand can never be edited through this call.
+  const { data, error } = await supabase
+    .from("competitors")
+    .update({
+      name: parsed.data.name,
+      url: parsed.data.url || null,
+      social_handle: parsed.data.social_handle || null,
+      notes: parsed.data.notes || null,
+    })
+    .eq("id", competitorId)
+    .eq("brand_id", brandId)
+    .select("id");
+  if (error) return { error: "Could not save your changes." };
+  if (!data || data.length === 0) return { error: "Competitor not found." };
+  revalidatePath(`/brands/${brandId}`);
+  return { success: "Competitor updated." };
+}
+
 export async function removeCompetitorAction(brandId: string, competitorId: string) {
   const supabase = await createClient();
   const { user, brand } = await requireOwnedBrand(supabase, brandId);
@@ -251,6 +301,7 @@ export async function removeCompetitorAction(brandId: string, competitorId: stri
   // that doesn't actually belong to this brandId can never be deleted
   // via this call even if the two were mismatched by mistake upstream.
   await supabase.from("competitors").delete().eq("id", competitorId).eq("brand_id", brandId);
+  await removeTaggedScreenshots(supabase, `competitor_screenshot:${competitorId}`);
   revalidatePath(`/brands/${brandId}`);
 }
 
@@ -303,5 +354,6 @@ export async function removeSocialProfileAction(brandId: string, socialProfileId
   if (!brand) return;
 
   await supabase.from("social_profiles").delete().eq("id", socialProfileId).eq("brand_id", brandId);
+  await removeTaggedScreenshots(supabase, `social_screenshot:${socialProfileId}`);
   revalidatePath(`/brands/${brandId}`);
 }

@@ -3,7 +3,16 @@
 import { randomUUID } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
 import { assetUploadMetaSchema } from "@/lib/validation/schemas";
-import { MAX_ASSETS_PER_AUDIT, MAX_FRAMES_PER_VIDEO, MAX_SCREENSHOTS_PER_COMPETITOR, parseAssetType } from "@/lib/assets/assetKinds";
+import {
+  MAX_ASSETS_PER_AUDIT,
+  MAX_FRAMES_PER_VIDEO,
+  MAX_SCREENSHOTS_PER_COMPETITOR,
+  MAX_SCREENSHOTS_PER_PROFILE,
+  MAX_VIDEO_SECONDS,
+  frameExceedsVideoLimit,
+  formatTimestamp,
+  parseAssetType,
+} from "@/lib/assets/assetKinds";
 import { RATE_LIMITS } from "@/lib/security/rateLimit";
 import { checkUsageRateLimit } from "@/lib/security/usagePolicy";
 
@@ -48,6 +57,11 @@ export async function requestAssetUploadAction(
   }
   if (kind === "video_frame" && parsed.data.mime_type !== "image/jpeg") {
     return { ok: false, error: "Video frames must be JPEG images." };
+  }
+  // The video itself never reaches the server, but every frame's file name
+  // carries its timestamp, so a video past the limit is caught here too.
+  if (kind === "video_frame" && frameExceedsVideoLimit(parsed.data.file_name)) {
+    return { ok: false, error: `Videos can be at most ${formatTimestamp(MAX_VIDEO_SECONDS)} long.` };
   }
 
   const supabase = await createClient();
@@ -108,6 +122,29 @@ export async function requestAssetUploadAction(
       .eq("asset_type", parsed.data.asset_type);
     if ((shotCount ?? 0) >= MAX_SCREENSHOTS_PER_COMPETITOR) {
       return { ok: false, error: `You can add up to ${MAX_SCREENSHOTS_PER_COMPETITOR} screenshots per competitor.` };
+    }
+  }
+
+  if (kind === "social_screenshot") {
+    const profileId = parseAssetType(parsed.data.asset_type).groupId;
+    // Screenshots tied to one listed account: it must be on this audit's
+    // brand, and each account is capped (enforced here, whatever the browser sends).
+    if (profileId) {
+      const { data: profile } = await supabase
+        .from("social_profiles")
+        .select("id")
+        .eq("id", profileId)
+        .eq("brand_id", audit.brand_id)
+        .maybeSingle();
+      if (!profile) return { ok: false, error: "That social account isn't on this brand." };
+      const { count: profileShots } = await supabase
+        .from("audit_assets")
+        .select("id", { count: "exact", head: true })
+        .eq("audit_id", auditId)
+        .eq("asset_type", parsed.data.asset_type);
+      if ((profileShots ?? 0) >= MAX_SCREENSHOTS_PER_PROFILE) {
+        return { ok: false, error: `You can add up to ${MAX_SCREENSHOTS_PER_PROFILE} screenshots per social account.` };
+      }
     }
   }
 

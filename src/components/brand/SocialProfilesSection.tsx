@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import type { ReactNode } from "react";
 import { Input, Select } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
 import { Alert } from "@/components/ui/Alert";
@@ -14,10 +15,13 @@ export function SocialProfilesSection({
   profiles,
   addAction,
   removeAction,
+  renderExtras,
 }: {
   profiles: Tables<"social_profiles">[];
   addAction: (prev: ActionState, formData: FormData) => Promise<ActionState>;
   removeAction: (id: string) => Promise<void>;
+  /** Deep audits: this account's screenshot upload, shown inside its card. */
+  renderExtras?: (profile: Tables<"social_profiles">) => ReactNode;
 }) {
   const [state, formAction, isPending] = useActionState(addAction, initialState);
 
@@ -29,19 +33,24 @@ export function SocialProfilesSection({
       {profiles.length > 0 && (
         <ul className="flex flex-col gap-2">
           {profiles.map((p) => (
-            <li
-              key={p.id}
-              className="flex items-center justify-between gap-3 rounded-lg border border-(--color-border) px-4 py-3"
-            >
-              <div className="min-w-0">
-                <p className="font-medium capitalize text-(--color-text)">{p.platform}</p>
-                <p className="truncate text-xs text-(--color-text-secondary)">{p.handle || p.profile_url}</p>
+            <li key={p.id} className="flex flex-col gap-3 rounded-lg border border-(--color-border) px-4 py-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-medium capitalize text-(--color-text)">{p.platform}</p>
+                  <p className="truncate text-xs text-(--color-text-secondary)">{p.handle || p.profile_url}</p>
+                </div>
+                <form
+                  action={removeAction.bind(null, p.id)}
+                  onSubmit={(e) => {
+                    if (renderExtras && !window.confirm("Remove this account? Any screenshots added for it in this audit are removed too.")) e.preventDefault();
+                  }}
+                >
+                  <button type="submit" className="text-xs font-medium text-(--color-danger) hover:underline">
+                    Remove
+                  </button>
+                </form>
               </div>
-              <form action={removeAction.bind(null, p.id)}>
-                <button type="submit" className="text-xs font-medium text-(--color-danger) hover:underline">
-                  Remove
-                </button>
-              </form>
+              {renderExtras?.(p)}
             </li>
           ))}
         </ul>

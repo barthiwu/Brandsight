@@ -54,6 +54,10 @@ export async function callStructuredStage<T>(params: {
    * analysis — see pipeline/assetAnalysis.ts).
    */
   input: string | OpenAI.Responses.ResponseInput;
+  /** Built-in tools the model may use for this call (e.g. web search). */
+  tools?: OpenAI.Responses.Tool[];
+  /** Fewer attempts for optional best-effort calls that should fail fast. Defaults to 3. */
+  maxAttempts?: number;
 }): Promise<T> {
   const client = getOpenAIClient();
   // The active model lives in the database (see modelRegistry.ts) and can
@@ -63,8 +67,9 @@ export async function callStructuredStage<T>(params: {
   const reasoningEffort = getConfiguredReasoningEffort();
 
   let lastError: unknown;
+  const maxAttempts = Math.min(MAX_ATTEMPTS, Math.max(1, params.maxAttempts ?? MAX_ATTEMPTS));
 
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const attemptStartedAt = Date.now();
     try {
       const response = await client.responses.parse({
@@ -72,6 +77,7 @@ export async function callStructuredStage<T>(params: {
         instructions: params.instructions,
         input: params.input,
         text: { format: zodTextFormat(params.schema, params.schemaName) },
+        ...(params.tools && params.tools.length > 0 ? { tools: params.tools } : {}),
         ...(temperature !== undefined ? { temperature } : {}),
         ...(reasoningEffort !== undefined ? { reasoning: { effort: reasoningEffort } } : {}),
       });
@@ -108,7 +114,7 @@ export async function callStructuredStage<T>(params: {
       // OpenAI's response headers (organization/project ids, cookies) into the
       // logs on every failure.
       console.error(
-        `[ai:${params.stage}] attempt ${attempt}/${MAX_ATTEMPTS} failed after ${Date.now() - attemptStartedAt}ms`,
+        `[ai:${params.stage}] attempt ${attempt}/${maxAttempts} failed after ${Date.now() - attemptStartedAt}ms`,
         describeError(err)
       );
 
@@ -125,7 +131,7 @@ export async function callStructuredStage<T>(params: {
           model = fallback;
         }
       }
-      if (attempt < MAX_ATTEMPTS) {
+      if (attempt < maxAttempts) {
         await sleep(BASE_BACKOFF_MS * 2 ** (attempt - 1));
       }
     }
@@ -143,7 +149,7 @@ export async function callStructuredStage<T>(params: {
   const lastErrorMessage = lastError instanceof Error ? lastError.message : String(lastError);
   throw new AiStageError(
     params.stage,
-    `Stage "${params.stage}" failed after ${MAX_ATTEMPTS} attempts: ${lastErrorMessage}`,
+    `Stage "${params.stage}" failed after ${maxAttempts} attempt${maxAttempts === 1 ? "" : "s"}: ${lastErrorMessage}`,
     lastError
   );
 }

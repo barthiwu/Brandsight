@@ -13,7 +13,7 @@ import { labelEvidenceRows, resolveEvidenceRefs } from "./evidenceLinking";
 import { analyzeAuditAssets } from "./assetPipeline";
 import { gatherCompetitorEvidence } from "./competitorPipeline";
 import { gatherSocialEvidence } from "@/lib/evidence/socialReader";
-import { buildSocialSources, dropBlockedRowsCoveredByScreenshots } from "@/lib/evidence/socialProfileParse";
+import { buildSocialSources, dropBlockedRowsCoveredByScreenshots, platformLabel } from "@/lib/evidence/socialProfileParse";
 import { runNormalizeStage } from "./stage1-normalize";
 import { runDimensionAnalysisStage } from "./stage3-dimensions";
 import { runFindingsStage } from "./stage4-findings";
@@ -75,7 +75,10 @@ export async function runAuditPipeline(auditId: string): Promise<void> {
     // file-name list. Best-effort: a failure on one asset yields honest
     // "unavailable" evidence for that asset alone (see assetPipeline.ts).
     const competitorNames = new Map(ctx.competitors.map((c) => [c.id, c.name]));
-    const assetEvidenceRows = await analyzeAuditAssets(ctx.assets, competitorNames);
+    const profileLabels = new Map(
+      ctx.socialProfiles.map((p) => [p.id, `${platformLabel(p.platform)}${p.handle ? ` ${p.handle.startsWith("@") ? p.handle : `@${p.handle}`}` : ""}`])
+    );
+    const assetEvidenceRows = await analyzeAuditAssets(ctx.assets, competitorNames, profileLabels, beat);
     await beat();
     // Keyed by asset.id, not file_name — file_name has no uniqueness
     // constraint (a user re-uploading a same-named file is normal), so

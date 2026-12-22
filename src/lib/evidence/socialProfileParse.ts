@@ -373,6 +373,8 @@ export interface SocialEvidenceRow {
   owner?: { kind: "brand" | "competitor"; name: string };
   /** True when the profile could not be read at all. */
   blocked?: boolean;
+  /** The business's own listed profile this row is about (not stored; matches per-account screenshots). */
+  profileId?: string;
 }
 
 const fmt = (n: number | null) => (n === null ? null : n.toLocaleString("en-US"));
@@ -443,6 +445,8 @@ export interface SocialSource {
   owner: { kind: "brand" | "competitor"; name: string };
   platform: SocialPlatform | null;
   handleOrUrl: string | null | undefined;
+  /** The business's own listed profile this source came from. */
+  profileId?: string;
 }
 
 /**
@@ -455,13 +459,13 @@ export interface SocialSource {
  */
 export function buildSocialSources(
   brandName: string,
-  ownProfiles: { platform: SocialPlatform; handle: string | null; profile_url: string | null; status?: string }[],
+  ownProfiles: { id?: string; platform: SocialPlatform; handle: string | null; profile_url: string | null; status?: string }[],
   competitors: { name: string; url: string | null; social_handle: string | null }[]
 ): SocialSource[] {
   const sources: SocialSource[] = [];
   for (const p of ownProfiles) {
     if (p.status === "inactive") continue;
-    sources.push({ owner: { kind: "brand", name: brandName }, platform: p.platform, handleOrUrl: p.profile_url || p.handle });
+    sources.push({ owner: { kind: "brand", name: brandName }, platform: p.platform, handleOrUrl: p.profile_url || p.handle, profileId: p.id });
   }
   for (const c of competitors) {
     const owner = { kind: "competitor" as const, name: c.name };
@@ -488,15 +492,22 @@ export function isSocialUrl(url: string | null | undefined): boolean {
  */
 export function dropBlockedRowsCoveredByScreenshots(
   socialRows: SocialEvidenceRow[],
-  screenshotRows: { kind: string; evidence_status: string; source_reference: string | null }[]
+  screenshotRows: { kind: string; evidence_status: string; source_reference: string | null; profile_id?: string | null }[]
 ): SocialEvidenceRow[] {
-  const ownCovered = screenshotRows.some((r) => r.kind === "social_screenshot" && r.evidence_status === "observed");
+  const observedOwn = screenshotRows.filter((r) => r.kind === "social_screenshot" && r.evidence_status === "observed");
+  // Screenshots tied to one account only cover THAT account. Older drafts
+  // uploaded untagged social screenshots, which cover every own profile.
+  const untaggedOwnCovered = observedOwn.some((r) => !r.profile_id);
+  const coveredProfileIds = new Set(observedOwn.map((r) => r.profile_id).filter((id): id is string => Boolean(id)));
   const competitorsCovered = new Set(
     screenshotRows.filter((r) => r.kind === "competitor_screenshot" && r.evidence_status === "observed").map((r) => r.source_reference)
   );
   return socialRows.filter((row) => {
     if (!row.blocked || !row.owner) return true;
-    if (row.owner.kind === "brand") return !ownCovered;
+    if (row.owner.kind === "brand") {
+      if (untaggedOwnCovered) return false;
+      return !(row.profileId && coveredProfileIds.has(row.profileId));
+    }
     return !competitorsCovered.has(row.owner.name);
   });
 }

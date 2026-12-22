@@ -14,9 +14,19 @@ import { Alert } from "@/components/ui/Alert";
 import { Input } from "@/components/ui/Field";
 import { CompetitorsSection } from "@/components/brand/CompetitorsSection";
 import { SocialProfilesSection } from "@/components/brand/SocialProfilesSection";
-import { AssetUploadField, type UploadedAsset } from "./AssetUploadField";
+import { AssetUploadField } from "./AssetUploadField";
+import { useAuditAssets, type UploadedAsset } from "./useAuditAssets";
+import { ScreenshotSlot, SOCIAL_CAPTURE_GUIDE } from "./ScreenshotSlot";
+import { MAX_SCREENSHOTS_PER_COMPETITOR, MAX_SCREENSHOTS_PER_PROFILE, buildAssetType } from "@/lib/assets/assetKinds";
 import { saveAuditResponsesAction, submitAuditForProcessingAction, type ActionState } from "@/lib/actions/audits";
-import { updateBrandWebsiteAction, addCompetitorAction, removeCompetitorAction, addSocialProfileAction, removeSocialProfileAction } from "@/lib/actions/brands";
+import {
+  updateBrandWebsiteAction,
+  addCompetitorAction,
+  updateCompetitorAction,
+  removeCompetitorAction,
+  addSocialProfileAction,
+  removeSocialProfileAction,
+} from "@/lib/actions/brands";
 import type { Tables } from "@/types/database";
 
 const SECTION_TITLES: Record<QuestionDefinition["section"], string> = {
@@ -50,6 +60,9 @@ export function OnboardingWizard({
   /** Files already uploaded to this draft, so they stay visible (and removable) after a reload. */
   assets?: UploadedAsset[];
 }) {
+  // One upload state for the whole draft, shared by each competitor's card,
+  // each social account's card and the general upload area.
+  const uploader = useAuditAssets(auditId, assets);
   const [stepIndex, setStepIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, unknown>>(initialAnswers);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
@@ -164,7 +177,33 @@ export function OnboardingWizard({
           <CompetitorsSection
             competitors={competitors}
             addAction={addCompetitorAction.bind(null, brandId)}
-            removeAction={removeCompetitorAction.bind(null, brandId)}
+            updateAction={updateCompetitorAction.bind(null, brandId)}
+            removeAction={async (id) => {
+              await removeCompetitorAction(brandId, id);
+              uploader.forget(buildAssetType("competitor_screenshot", id));
+            }}
+            renderScreenshots={
+              auditType === "deep"
+                ? (c) => (
+                    <ScreenshotSlot
+                      uploader={uploader}
+                      kind="competitor_screenshot"
+                      id={c.id}
+                      max={MAX_SCREENSHOTS_PER_COMPETITOR}
+                      accountLabel={`competitor ${c.name}`}
+                      hint={`Up to ${MAX_SCREENSHOTS_PER_COMPETITOR} screenshots of ${c.name}'s social pages: the top of their profile, their post grid, and one or two posts. They are read together as one profile.`}
+                    />
+                  )
+                : undefined
+            }
+            screenshotSummary={
+              auditType === "deep"
+                ? (c) => {
+                    const n = uploader.assets.filter((a) => a.asset_type === buildAssetType("competitor_screenshot", c.id)).length;
+                    return `${n} of ${MAX_SCREENSHOTS_PER_COMPETITOR} screenshots`;
+                  }
+                : undefined
+            }
           />
         )}
 
@@ -174,19 +213,37 @@ export function OnboardingWizard({
             <SocialProfilesSection
               profiles={socialProfiles}
               addAction={addSocialProfileAction.bind(null, brandId)}
-              removeAction={removeSocialProfileAction.bind(null, brandId)}
+              removeAction={async (id) => {
+                await removeSocialProfileAction(brandId, id);
+                uploader.forget(buildAssetType("social_screenshot", id));
+              }}
+              renderExtras={
+                auditType === "deep"
+                  ? (p) => (
+                      <ScreenshotSlot
+                        uploader={uploader}
+                        kind="social_screenshot"
+                        id={p.id}
+                        max={MAX_SCREENSHOTS_PER_PROFILE}
+                        accountLabel={`${p.platform} ${p.handle ?? ""}`.trim()}
+                        hint={`Up to ${MAX_SCREENSHOTS_PER_PROFILE} screenshots of this account. ${SOCIAL_CAPTURE_GUIDE}`}
+                      />
+                    )
+                  : undefined
+              }
             />
             {auditType === "deep" && (
               <>
                 <Alert tone="info">
                   Deep audits fetch and analyze your website directly and try to read the public page of every
-                  social profile you list, yours and your competitors&apos;. Instagram, Facebook and TikTok often block
-                  that for automated visitors, and when they do the report says so plainly instead of guessing. Screenshots
-                  are the reliable route: everything you upload below gets real analysis, including your own profile and
-                  posts, up to 4 screenshots per competitor, graphics, and key frames from your videos. Anything with no
-                  real evidence behind it is shown as N/A rather than given a made-up score.
+                  social account you list, yours and your competitors&apos;. Instagram, Facebook and TikTok often block
+                  that for automated visitors, so the audit also looks the username up through web search, which usually
+                  gives only the bio and headline numbers. Screenshots are the reliable route: add up to{" "}
+                  {MAX_SCREENSHOTS_PER_PROFILE} to each of your accounts above, up to {MAX_SCREENSHOTS_PER_COMPETITOR} to each
+                  competitor, plus graphics and videos below. Anything with no real evidence behind it is shown as N/A rather
+                  than given a made-up score.
                 </Alert>
-                <AssetUploadField auditId={auditId} initialAssets={assets} competitors={competitors.map((c) => ({ id: c.id, name: c.name }))} />
+                <AssetUploadField uploader={uploader} />
               </>
             )}
           </div>

@@ -17,6 +17,7 @@ import {
   upsertBrandAudienceAction,
   upsertMarketingProfileAction,
   addCompetitorAction,
+  updateCompetitorAction,
   removeCompetitorAction,
   addSocialProfileAction,
   removeSocialProfileAction,
@@ -111,6 +112,7 @@ export default async function BrandDetailPage({ params }: BrandPageProps) {
           <CompetitorsSection
             competitors={competitors ?? []}
             addAction={addCompetitorAction.bind(null, brandId)}
+            updateAction={updateCompetitorAction.bind(null, brandId)}
             removeAction={removeCompetitorAction.bind(null, brandId)}
           />
         </CardBody>

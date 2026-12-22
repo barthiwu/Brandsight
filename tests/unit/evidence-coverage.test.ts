@@ -180,6 +180,22 @@ describe("limits wording and screenshot coverage", () => {
     expect(kept.map((r) => r.owner?.name)).toEqual(["Frontline"]);
   });
 
+  it("covers only the account a screenshot was tied to", () => {
+    const own = (profileId: string): SocialEvidenceRow => ({ ...blocked("brand", "Blitz"), profileId });
+    const kept = dropBlockedRowsCoveredByScreenshots([own("ig"), own("tt")], [
+      { kind: "social_screenshot", evidence_status: "observed", source_reference: "a.png", profile_id: "ig" },
+    ]);
+    expect(kept.map((r) => r.profileId)).toEqual(["tt"]);
+  });
+
+  it("treats an untagged older screenshot as covering every own account", () => {
+    const own = (profileId: string): SocialEvidenceRow => ({ ...blocked("brand", "Blitz"), profileId });
+    const kept = dropBlockedRowsCoveredByScreenshots([own("ig"), own("tt")], [
+      { kind: "social_screenshot", evidence_status: "observed", source_reference: "a.png", profile_id: null },
+    ]);
+    expect(kept).toHaveLength(0);
+  });
+
   it("keeps everything when screenshots were unavailable or absent", () => {
     const rows = [blocked("brand", "Blitz"), blocked("competitor", "Creamcity")];
     expect(dropBlockedRowsCoveredByScreenshots(rows, [])).toHaveLength(2);

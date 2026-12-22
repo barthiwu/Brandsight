@@ -61,7 +61,8 @@ export const RATE_LIMITS = {
   auditCreate: { limit: 10, windowSeconds: 3600 },
   auditProcess: { limit: 5, windowSeconds: 3600 },
   websiteFetch: { limit: 20, windowSeconds: 3600 },
-  assetUpload: { limit: 30, windowSeconds: 3600 },
+  // A full Deep audit can legitimately upload 70 files (12-15 frames per video plus screenshots).
+  assetUpload: { limit: 120, windowSeconds: 3600 },
   shareGenerate: { limit: 20, windowSeconds: 3600 },
   leadSubmit: { limit: 5, windowSeconds: 3600 },
 } as const satisfies Record<string, RateLimitOptions>;

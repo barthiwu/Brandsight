@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_FRAME_COUNT,
+  MAX_FRAMES_PER_VIDEO,
+  MAX_VIDEO_SECONDS,
   buildAssetType,
+  frameExceedsVideoLimit,
   dimensionForKind,
   frameFileName,
   isValidAssetType,
@@ -102,7 +106,7 @@ describe("video frame sampling", () => {
     expect(pickFrameTimes(0.5, 6).every((t) => t >= 0 && t <= 0.5)).toBe(true);
     expect(pickFrameTimes(0, 6)).toEqual([0]);
     expect(pickFrameTimes(Number.NaN, 6)).toEqual([0]);
-    expect(pickFrameTimes(10, 99)).toHaveLength(8); // capped
+    expect(pickFrameTimes(10, 99)).toHaveLength(MAX_FRAMES_PER_VIDEO); // capped
     expect(pickFrameTimes(10, 0)).toHaveLength(1);
   });
 
@@ -169,5 +173,54 @@ describe("toEvidenceInsertRow", () => {
       "audit-1"
     );
     expect(row.metadata).toEqual({});
+  });
+});
+
+const PROFILE_ID = "123e4567-e89b-42d3-a456-426614174000";
+
+describe("screenshots tied to one social account", () => {
+  it("round-trips an account id and still reads untagged ones as legacy social screenshots", () => {
+    const type = buildAssetType("social_screenshot", PROFILE_ID);
+    expect(type).toBe(`social_screenshot:${PROFILE_ID}`);
+    expect(isValidAssetType(type)).toBe(true);
+    expect(parseAssetType(type)).toEqual({ kind: "social_screenshot", groupId: PROFILE_ID });
+    expect(parseAssetType("social_screenshot")).toEqual({ kind: "social_screenshot", groupId: null });
+  });
+
+  it("rejects a malformed account id", () => {
+    expect(isValidAssetType("social_screenshot:not-a-uuid")).toBe(false);
+    expect(() => buildAssetType("social_screenshot", "nope")).toThrow();
+  });
+
+  it("keeps each screenshot its own analysis unit, whichever account it belongs to", () => {
+    const units = planAnalysisUnits([
+      { id: "1", file_name: "a.png", asset_type: `social_screenshot:${PROFILE_ID}` },
+      { id: "2", file_name: "b.png", asset_type: `social_screenshot:${PROFILE_ID}` },
+      { id: "3", file_name: "c.png", asset_type: "social_screenshot" },
+    ]);
+    expect(units.map((u) => [u.kind, u.assets.length])).toEqual([
+      ["social_screenshot", 1],
+      ["social_screenshot", 1],
+      ["social_screenshot", 1],
+    ]);
+  });
+});
+
+describe("video limits", () => {
+  it("takes 10-15 key frames and never more than the cap", () => {
+    expect(DEFAULT_FRAME_COUNT).toBeGreaterThanOrEqual(10);
+    expect(MAX_FRAMES_PER_VIDEO).toBeLessThanOrEqual(15);
+    const times = pickFrameTimes(MAX_VIDEO_SECONDS, DEFAULT_FRAME_COUNT);
+    expect(times).toHaveLength(DEFAULT_FRAME_COUNT);
+    for (let i = 1; i < times.length; i += 1) expect(times[i]).toBeGreaterThan(times[i - 1]);
+  });
+
+  it("caps videos at 5 minutes, with a few seconds of slack for the last frame", () => {
+    expect(MAX_VIDEO_SECONDS).toBe(300);
+    expect(frameExceedsVideoLimit("clip - frame 12 of 12 (4:55).jpg")).toBe(false);
+    expect(frameExceedsVideoLimit("clip - frame 12 of 12 (5:04).jpg")).toBe(false);
+    expect(frameExceedsVideoLimit("clip - frame 12 of 12 (5:10).jpg")).toBe(true);
+    expect(frameExceedsVideoLimit("clip - frame 12 of 12 (12:30).jpg")).toBe(true);
+    expect(frameExceedsVideoLimit("not a frame name.jpg")).toBe(false);
   });
 });
