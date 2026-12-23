@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { callbackBaseUrl } from "@/lib/auth/callbackUrl";
 
 // Next.js 16 renamed `middleware.ts` -> `proxy.ts` and the exported
 // `middleware` function -> `proxy`. This runs on the Node.js runtime for
@@ -13,6 +14,9 @@ const PROTECTED_PREFIXES = ["/dashboard", "/brands", "/audits", "/settings", "/a
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
+  // Redirects must go to the public address, not whatever internal address
+  // the host's proxy forwards to (localhost:10000 on Render).
+  const publicBase = callbackBaseUrl(request.nextUrl.origin, process.env.NEXT_PUBLIC_APP_URL);
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -21,7 +25,7 @@ export async function proxy(request: NextRequest) {
     // Misconfigured environment — fail open on public routes, closed on
     // protected ones, rather than throwing for every request.
     if (PROTECTED_PREFIXES.some((p) => request.nextUrl.pathname.startsWith(p))) {
-      return NextResponse.redirect(new URL("/login", request.url));
+      return NextResponse.redirect(new URL("/login", publicBase));
     }
     return response;
   }
@@ -46,8 +50,7 @@ export async function proxy(request: NextRequest) {
   const isProtected = PROTECTED_PREFIXES.some((p) => request.nextUrl.pathname.startsWith(p));
 
   if (!user && isProtected) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/login";
+    const url = new URL("/login", publicBase);
     url.searchParams.set("redirectTo", request.nextUrl.pathname);
     return NextResponse.redirect(url);
   }
