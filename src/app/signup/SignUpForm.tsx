@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import Script from "next/script";
 import { useActionState } from "react";
 import { signUpAction, signInWithGoogleAction, type AuthActionState } from "@/lib/actions/auth";
@@ -65,7 +66,15 @@ export function SignUpForm({ turnstileSiteKey }: { turnstileSiteKey?: string }) 
         </Button>
       </form>
       <p className="text-xs text-(--color-text-secondary)">
-        By signing up you agree to receive account-related emails from BrandSight.
+        By creating an account, or continuing with Google, you agree to our{" "}
+        <Link href="/terms" className="font-medium text-(--color-blue) hover:underline">
+          Terms of Service
+        </Link>{" "}
+        and{" "}
+        <Link href="/privacy" className="font-medium text-(--color-blue) hover:underline">
+          Privacy Policy
+        </Link>
+        , and to receive account-related emails from BrandSight.
       </p>
     </div>
   );

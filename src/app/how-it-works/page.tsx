@@ -62,9 +62,11 @@ export default function HowItWorksPage() {
           <p className="mt-2 text-sm text-(--color-text-secondary)">
             A Quick Audit takes a few minutes and is based entirely on the information you provide about your
             business, audience, and marketing. A Deep Audit adds a real, direct look at your website, any competitor
-            sites you list, and any brand assets you upload — fetched and analyzed, not assumed. Neither audit type
-            connects to social media platforms; social profiles are recorded as context, and the report says so
-            plainly rather than guessing at content or engagement.
+            sites you list, and the public pages of the social profiles you list, along with the brand assets,
+            screenshots and video key frames you upload — fetched and analyzed, not assumed. Instagram and Facebook
+            often block automated readers; when they do, the report says so plainly, and the screenshots you upload
+            are how those profiles get analyzed. Anything with no real evidence behind it is shown as N/A rather
+            than given a made-up score.
           </p>
         </div>
 
@@ -74,6 +76,20 @@ export default function HowItWorksPage() {
           </Link>
         </div>
       </main>
+
+      <footer className="border-t border-(--color-border) bg-(--color-surface) py-8">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 text-xs text-(--color-text-secondary) sm:flex-row sm:px-6">
+          <span>© {new Date().getFullYear()} BrandSight. A free tool from Blitz SMA.</span>
+          <div className="flex gap-4">
+            <Link href="/terms" className="hover:text-(--color-text)">
+              Terms
+            </Link>
+            <Link href="/privacy" className="hover:text-(--color-text)">
+              Privacy
+            </Link>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

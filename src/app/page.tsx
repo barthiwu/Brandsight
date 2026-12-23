@@ -115,6 +115,12 @@ export default function LandingPage() {
             <Link href="/how-it-works" className="hover:text-(--color-text)">
               How it works
             </Link>
+            <Link href="/terms" className="hover:text-(--color-text)">
+              Terms
+            </Link>
+            <Link href="/privacy" className="hover:text-(--color-text)">
+              Privacy
+            </Link>
             <Link href="/login" className="hover:text-(--color-text)">
               Log in
             </Link>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import Link from "next/link";
 import { Input } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
 import { Alert } from "@/components/ui/Alert";
@@ -43,7 +44,13 @@ export function SelfAuditLeadCTA({ auditId, defaultName, defaultEmail, defaultBu
       </div>
       <label className="flex items-start gap-2 text-sm text-(--color-text)">
         <input type="checkbox" name="consent_marketing" className="mt-0.5 h-4 w-4 rounded border-(--color-border)" />
-        <span>I agree to be contacted by Blitz SMA about marketing services and related opportunities.</span>
+        <span>
+          I agree to be contacted by Blitz SMA about marketing services and related opportunities. See our{" "}
+          <Link href="/privacy" className="font-medium text-(--color-blue) hover:underline">
+            Privacy Policy
+          </Link>
+          .
+        </span>
       </label>
       <div>
         <Button type="submit" isLoading={isPending}>
