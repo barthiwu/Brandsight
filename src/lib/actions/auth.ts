@@ -218,13 +218,20 @@ export async function signInWithGoogleAction() {
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
-    options: { redirectTo: `${process.env.NEXT_PUBLIC_APP_URL}/auth/callback` },
+    options: {
+      redirectTo: `${process.env.NEXT_PUBLIC_APP_URL}/auth/callback`,
+      // Always offer the account chooser, so someone with several Google
+      // accounts isn't silently signed in with the wrong one.
+      queryParams: { prompt: "select_account" },
+    },
   });
 
   if (error || !data?.url) {
     // Google OAuth not configured in this Supabase project — fail
     // gracefully rather than breaking the page (spec §5: app must still
-    // function correctly without Google OAuth configured).
+    // function correctly without Google OAuth configured). The real reason
+    // goes to the server log so it can be fixed.
+    console.error("[auth] Google sign-in could not start", { message: error?.message, status: error?.status });
     redirect("/login?error=google_unavailable");
   }
 

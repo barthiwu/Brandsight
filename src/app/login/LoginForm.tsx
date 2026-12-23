@@ -14,15 +14,13 @@ import { Alert } from "@/components/ui/Alert";
 
 const initialState: AuthActionState = {};
 
-export function LoginForm({ redirectTo, googleUnavailable }: { redirectTo?: string; googleUnavailable?: boolean }) {
+export function LoginForm({ redirectTo, oauthError }: { redirectTo?: string; oauthError?: string | null }) {
   const [state, formAction, isPending] = useActionState(signInAction, initialState);
   const [resendState, resendFormAction, isResendPending] = useActionState(resendConfirmationAction, initialState);
 
   return (
     <div className="flex flex-col gap-4 rounded-xl border border-(--color-border) bg-(--color-surface) p-6 shadow-sm sm:p-8">
-      {googleUnavailable && (
-        <Alert tone="warning">Google sign-in isn&apos;t available right now. Please use email and password.</Alert>
-      )}
+      {oauthError && <Alert tone="warning">{oauthError}</Alert>}
       {state.error && !resendState.success && <Alert tone="error">{state.error}</Alert>}
 
       {state.needsConfirmation && !resendState.success && (
