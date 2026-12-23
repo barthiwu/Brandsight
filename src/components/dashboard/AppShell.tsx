@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { signOutAction } from "@/lib/actions/auth";
+import { BrandMark } from "@/components/ui/BrandMark";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard" },
@@ -35,7 +36,8 @@ export function AppShell({
               else in the app (and looked like nothing happened at all when
               you were already on /dashboard). Matched to the rest for
               consistency. */}
-          <Link href="/" className="text-[1.63rem] font-bold tracking-tight text-(--color-logo)">
+          <Link href="/" className="inline-flex items-center gap-2.5 text-[1.63rem] font-bold tracking-tight text-(--color-logo)">
+            <BrandMark className="h-8 w-8" />
             BrandSight
           </Link>
         </div>

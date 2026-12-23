@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
+import { BrandMark } from "@/components/ui/BrandMark";
 
 export const metadata = { title: "How it works" };
 
@@ -27,7 +28,8 @@ export default function HowItWorksPage() {
     <div className="min-h-screen bg-(--color-bg)">
       <header className="border-b border-(--color-border) bg-(--color-surface)">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
-          <Link href="/" className="text-[1.63rem] font-bold tracking-tight text-(--color-logo)">
+          <Link href="/" className="inline-flex items-center gap-2.5 text-[1.63rem] font-bold tracking-tight text-(--color-logo)">
+            <BrandMark className="h-8 w-8" />
             BrandSight
           </Link>
           <Link href="/signup">

@@ -10,6 +10,7 @@ import { describeCoverage } from "@/lib/report/evidenceLimits";
 import { getScoreBand } from "@/lib/scoring/dimensions";
 import { normalizeActionPlan } from "@/lib/report/actionPlan";
 import type { ConfidenceLevel, DimensionKey } from "@/types/database";
+import { BrandMark } from "@/components/ui/BrandMark";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Shared audit", robots: { index: false, follow: false } };
@@ -52,7 +53,8 @@ export default async function SharedAuditPage({ params }: SharedAuditPageProps) 
     <div className="min-h-screen bg-(--color-bg) px-4 py-10 sm:px-6">
       <div className="mx-auto flex max-w-3xl flex-col gap-8">
         <div className="text-center">
-          <Link href="/" className="text-[1.63rem] font-bold tracking-tight text-(--color-logo)">
+          <Link href="/" className="inline-flex items-center gap-2.5 text-[1.63rem] font-bold tracking-tight text-(--color-logo)">
+            <BrandMark className="h-8 w-8" />
             BrandSight
           </Link>
           <h1 className="mt-3 text-2xl font-semibold text-(--color-text)">{report.brand.name}</h1>

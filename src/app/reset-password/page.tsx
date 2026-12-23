@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ResetPasswordForm } from "./ResetPasswordForm";
+import { BrandMark } from "@/components/ui/BrandMark";
 
 export const metadata = { title: "Choose a new password" };
 
@@ -11,7 +12,8 @@ export default function ResetPasswordPage() {
     <div className="flex min-h-screen items-center justify-center bg-(--color-bg) px-4 py-12">
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
-          <Link href="/" className="text-[1.81rem] font-bold tracking-tight text-(--color-logo)">
+          <Link href="/" className="inline-flex items-center gap-2.5 text-[1.81rem] font-bold tracking-tight text-(--color-logo)">
+            <BrandMark className="h-9 w-9" />
             BrandSight
           </Link>
           <h1 className="mt-4 text-2xl font-semibold text-(--color-text)">Choose a new password</h1>
