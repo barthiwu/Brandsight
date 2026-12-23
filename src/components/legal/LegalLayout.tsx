@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
-import { LEGAL, contactEmail } from "@/lib/legal/config";
+import { LEGAL } from "@/lib/legal/config";
 import { BrandMark } from "@/components/ui/BrandMark";
 
 export function LegalLayout({ title, intro, children }: { title: string; intro: string; children: ReactNode }) {
@@ -63,22 +63,20 @@ export function UL({ children }: { children: ReactNode }) {
   return <ul className="flex list-disc flex-col gap-2 pl-5 text-sm leading-relaxed text-(--color-text)">{children}</ul>;
 }
 
-/** How to reach the operator: the published email if one is configured, otherwise the public social handle. */
+/** How to reach the operator: Instagram only, on purpose. */
 export function ContactLine() {
-  const email = contactEmail();
   return (
     <P>
-      {email ? (
-        <>
-          Email{" "}
-          <a href={`mailto:${email}`} className="font-medium text-(--color-blue) hover:underline">
-            {email}
-          </a>
-          , or message {LEGAL.operator} on Instagram, TikTok or Facebook at {LEGAL.handle}.
-        </>
-      ) : (
-        <>Message {LEGAL.operator} on Instagram, TikTok or Facebook at {LEGAL.handle}, and we will reply.</>
-      )}
+      Message {LEGAL.operator} on Instagram at{" "}
+      <a
+        href={LEGAL.instagramUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="font-medium text-(--color-blue) hover:underline"
+      >
+        {LEGAL.handle}
+      </a>
+      , and we will reply.
     </P>
   );
 }
