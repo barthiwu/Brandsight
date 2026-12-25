@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
-import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
+import { Card, CardBody, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { SettingsForm } from "./SettingsForm";
 import { DeleteAccountForm } from "./DeleteAccountForm";
 
@@ -15,19 +16,21 @@ export default async function SettingsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold text-(--color-text)">Settings</h1>
+      <PageHeader title="Settings" description="Manage your profile and your account." />
       <Card className="max-w-lg">
         <CardHeader>
           <CardTitle>Profile</CardTitle>
+          <CardDescription>The name shown on your dashboard. Your email is how you sign in.</CardDescription>
         </CardHeader>
         <CardBody>
           <SettingsForm email={user?.email ?? ""} fullName={profile?.full_name ?? ""} />
         </CardBody>
       </Card>
 
-      <Card className="max-w-lg border-red-200">
+      <Card className="max-w-lg border-(--color-danger)/40">
         <CardHeader>
-          <CardTitle>Delete account</CardTitle>
+          <CardTitle className="text-(--color-danger-text)">Delete account</CardTitle>
+          <CardDescription>Permanently removes your account, brands and audits. This cannot be undone.</CardDescription>
         </CardHeader>
         <CardBody>
           <DeleteAccountForm />

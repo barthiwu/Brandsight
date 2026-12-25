@@ -141,36 +141,48 @@ export function OnboardingWizard({
 
   return (
     <div className="flex flex-col gap-6">
-      <ol className="flex flex-wrap gap-2" aria-label="Onboarding steps">
-        {AUDIT_SECTIONS.map((s, i) => (
-          <li key={s}>
-            <button
-              type="button"
-              onClick={() => setStepIndex(i)}
-              className={`rounded-full px-3 py-1.5 text-xs font-medium ${
-                i === stepIndex
-                  ? "bg-(--color-blue) text-white"
-                  : isSectionComplete(s, answers)
-                    ? "bg-green-50 text-green-800"
-                    : "bg-(--color-border) text-(--color-text-secondary)"
-              }`}
-            >
-              {i + 1}. {SECTION_TITLES[s]}
-              {(s === "competitors" || s === "digital") && (
-                <span className="ml-1 text-[10px] opacity-75">(optional)</span>
-              )}
-            </button>
-          </li>
-        ))}
-      </ol>
-
-      <div aria-live="polite" className="text-xs text-(--color-text-secondary)">
-        {saveState === "saving" && "Saving…"}
-        {saveState === "saved" && "Saved"}
-        {saveState === "error" && <span className="text-(--color-danger)">Could not save — check your connection.</span>}
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center justify-between text-sm">
+          <span className="font-medium text-(--color-text)">
+            Step {stepIndex + 1} of {AUDIT_SECTIONS.length}
+          </span>
+          <span aria-live="polite" className="text-xs text-(--color-text-secondary)">
+            {saveState === "saving" && "Saving…"}
+            {saveState === "saved" && "All changes saved"}
+            {saveState === "error" && <span className="text-(--color-danger-text)">Could not save. Check your connection.</span>}
+          </span>
+        </div>
+        <div className="h-1.5 overflow-hidden rounded-full bg-(--color-border)" aria-hidden="true">
+          <div
+            className="h-full rounded-full bg-linear-to-r from-(--color-blue) to-(--color-cyan) transition-all"
+            style={{ width: `${((stepIndex + 1) / AUDIT_SECTIONS.length) * 100}%` }}
+          />
+        </div>
+        <ol className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" aria-label="Onboarding steps">
+          {AUDIT_SECTIONS.map((s, i) => (
+            <li key={s} className="shrink-0">
+              <button
+                type="button"
+                onClick={() => setStepIndex(i)}
+                aria-current={i === stepIndex ? "step" : undefined}
+                className={`whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-medium transition-colors ${
+                  i === stepIndex
+                    ? "bg-(--color-blue) text-white"
+                    : isSectionComplete(s, answers)
+                      ? "bg-(--color-success)/10 text-(--color-success-text)"
+                      : "bg-(--color-border) text-(--color-text-secondary) hover:text-(--color-text)"
+                }`}
+              >
+                {isSectionComplete(s, answers) && i !== stepIndex ? "✓ " : `${i + 1}. `}
+                {SECTION_TITLES[s]}
+                {(s === "competitors" || s === "digital") && <span className="ml-1 text-[10px] opacity-75">(optional)</span>}
+              </button>
+            </li>
+          ))}
+        </ol>
       </div>
 
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-5 rounded-2xl border border-(--color-border) bg-(--color-surface) p-5 shadow-sm sm:p-6">
         <h2 className="text-lg font-semibold text-(--color-text)">{SECTION_TITLES[section]}</h2>
 
         {section === "competitors" && (

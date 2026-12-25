@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
+import { Card, CardBody, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/Alert";
 import { ScoreBandBadge } from "@/components/ui/Badge";
@@ -12,6 +12,10 @@ import { MarketingForm } from "@/components/brand/MarketingForm";
 import { CompetitorsSection } from "@/components/brand/CompetitorsSection";
 import { SocialProfilesSection } from "@/components/brand/SocialProfilesSection";
 import { DeleteBrandButton } from "@/components/brand/DeleteBrandButton";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { Icon } from "@/components/ui/Icon";
+import { ScoreRing } from "@/components/audit/ScoreRing";
+import { formatDate } from "@/components/audit/ResultParts";
 import { getScoreBand } from "@/lib/scoring/dimensions";
 import {
   updateBrandAction,
@@ -60,32 +64,35 @@ export default async function BrandDetailPage({ params }: BrandPageProps) {
 
   return (
     <div className="flex flex-col gap-8">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold text-(--color-text)">{brand.name}</h1>
-          <p className="mt-1 text-sm text-(--color-text-secondary)">
-            {brand.industry} {brand.website_url ? `· ${brand.website_url}` : ""}
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          {latestCompleted?.overall_score != null && (
-            <div className="text-right">
-              <p className="text-xs text-(--color-text-secondary)">Latest score</p>
-              <div className="flex items-center gap-2">
-                <span className="text-xl font-semibold">{latestCompleted.overall_score}/100</span>
-                <ScoreBandBadge band={getScoreBand(latestCompleted.overall_score)} />
+      <PageHeader
+        title={brand.name}
+        description={[brand.industry, brand.website_url].filter(Boolean).join(" · ") || "Add an industry and website below to sharpen your audits."}
+        back={{ href: "/brands", label: "Back to brands" }}
+        actions={
+          <>
+            {latestCompleted?.overall_score != null && (
+              <div className="flex items-center gap-3 rounded-2xl border border-(--color-border) bg-(--color-surface) px-4 py-2 shadow-sm">
+                <ScoreRing score={latestCompleted.overall_score} size={40} />
+                <div>
+                  <p className="text-xs text-(--color-text-secondary)">Latest score</p>
+                  <ScoreBandBadge band={getScoreBand(latestCompleted.overall_score)} size="sm" />
+                </div>
               </div>
-            </div>
-          )}
-          <Link href={`/audits/new?brandId=${brandId}`}>
-            <Button>Start new audit</Button>
-          </Link>
-        </div>
-      </div>
+            )}
+            <Link href={`/audits/new?brandId=${brandId}`}>
+              <Button>
+                <Icon name="plus" className="h-4 w-4" />
+                Start new audit
+              </Button>
+            </Link>
+          </>
+        }
+      />
 
       <Card>
         <CardHeader>
           <CardTitle>Business details</CardTitle>
+          <CardDescription>The basics: what the business does and where it operates.</CardDescription>
         </CardHeader>
         <CardBody>
           <BrandForm action={updateBrandAction.bind(null, brandId)} brand={brand} />
@@ -95,6 +102,7 @@ export default async function BrandDetailPage({ params }: BrandPageProps) {
       <Card>
         <CardHeader>
           <CardTitle>Logo and report colour</CardTitle>
+          <CardDescription>Shown on your branded PDF and report.</CardDescription>
         </CardHeader>
         <CardBody>
           <BrandIdentityCard
@@ -110,6 +118,7 @@ export default async function BrandDetailPage({ params }: BrandPageProps) {
       <Card>
         <CardHeader>
           <CardTitle>Audience</CardTitle>
+          <CardDescription>Who you are trying to reach. Audits are scored against this.</CardDescription>
         </CardHeader>
         <CardBody>
           <AudienceForm action={upsertBrandAudienceAction.bind(null, brandId)} audience={audience ?? undefined} country={brand.country} />
@@ -119,6 +128,7 @@ export default async function BrandDetailPage({ params }: BrandPageProps) {
       <Card>
         <CardHeader>
           <CardTitle>Marketing profile</CardTitle>
+          <CardDescription>What you already do to get customers.</CardDescription>
         </CardHeader>
         <CardBody>
           <MarketingForm action={upsertMarketingProfileAction.bind(null, brandId)} profile={marketing ?? undefined} />
@@ -128,6 +138,7 @@ export default async function BrandDetailPage({ params }: BrandPageProps) {
       <Card>
         <CardHeader>
           <CardTitle>Competitors</CardTitle>
+          <CardDescription>Brands you are measured against in a deep audit.</CardDescription>
         </CardHeader>
         <CardBody>
           <CompetitorsSection
@@ -142,6 +153,7 @@ export default async function BrandDetailPage({ params }: BrandPageProps) {
       <Card>
         <CardHeader>
           <CardTitle>Social profiles</CardTitle>
+          <CardDescription>Recorded as context. We do not connect to or analyse your accounts.</CardDescription>
         </CardHeader>
         <CardBody>
           <SocialProfilesSection
@@ -155,16 +167,17 @@ export default async function BrandDetailPage({ params }: BrandPageProps) {
       <Card>
         <CardHeader>
           <CardTitle>Audit history</CardTitle>
+          <CardDescription>Every audit run for this brand.</CardDescription>
         </CardHeader>
         <CardBody>
           {audits && audits.length > 0 ? (
             <ul className="divide-y divide-(--color-border)">
               {audits.map((audit) => (
                 <li key={audit.id}>
-                  <Link href={`/audits/${audit.id}`} className="flex items-center justify-between gap-4 py-3">
+                  <Link href={`/audits/${audit.id}`} className="flex items-center justify-between gap-4 py-3 hover:opacity-80">
                     <span className="text-sm text-(--color-text)">
                       {audit.audit_type === "deep" ? "Deep audit" : "Quick audit"} ·{" "}
-                      {new Date(audit.created_at).toLocaleDateString()}
+                      {formatDate(audit.created_at)}
                     </span>
                     <span className="text-sm text-(--color-text-secondary)">
                       {audit.overall_score != null ? `${audit.overall_score}/100` : audit.status}
@@ -179,9 +192,9 @@ export default async function BrandDetailPage({ params }: BrandPageProps) {
         </CardBody>
       </Card>
 
-      <Card className="border-red-200">
+      <Card className="border-(--color-danger)/40">
         <CardHeader>
-          <CardTitle>Danger zone</CardTitle>
+          <CardTitle className="text-(--color-danger-text)">Danger zone</CardTitle>
         </CardHeader>
         <CardBody>
           <p className="mb-3 text-sm text-(--color-text-secondary)">

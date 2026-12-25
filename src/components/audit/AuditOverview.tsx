@@ -1,18 +1,25 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
+import { Card, CardBody } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { FindingTypeBadge } from "@/components/ui/Badge";
-import { ScoreDisplay } from "./ScoreDisplay";
-import { DimensionCard } from "./DimensionCard";
+import { Icon } from "@/components/ui/Icon";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { DeleteAuditButton } from "./DeleteAuditButton";
-import { ALL_DIMENSION_KEYS, DIMENSION_LABELS, getScoreBand } from "@/lib/scoring/dimensions";
+import { EvidenceLimitsCard } from "./EvidenceLimitsCard";
+import {
+  DimensionCards,
+  FindingsPanel,
+  PriorityActions,
+  ResultHero,
+  SectionHeading,
+  buildScoreRows,
+  formatDate,
+} from "./ResultParts";
+import { ALL_DIMENSION_KEYS, DIMENSION_LABELS } from "@/lib/scoring/dimensions";
 import { rankByPriority } from "@/lib/scoring/priority";
 import { attentionFindings } from "@/lib/report/findingsView";
 import { deleteAuditAction } from "@/lib/actions/audits";
-import { EvidenceLimitsCard } from "./EvidenceLimitsCard";
 import { describeCoverage, summarizeEvidenceLimits } from "@/lib/report/evidenceLimits";
-import type { DimensionKey } from "@/types/database";
 
 export async function AuditOverview({ auditId }: { auditId: string }) {
   const supabase = await createClient();
@@ -35,140 +42,96 @@ export async function AuditOverview({ auditId }: { auditId: string }) {
   const topRecommendations = rankByPriority(recommendations ?? []).slice(0, 5);
   const coverage = describeCoverage(dimensions ?? [], DIMENSION_LABELS, ALL_DIMENSION_KEYS);
   const brandName = (brand as unknown as { brands: { name: string } | null } | null)?.brands?.name;
+  const detailHref = (key: string) => `/audits/${auditId}/${key}`;
 
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold text-(--color-text)">{brandName ?? "Audit"} — Results</h1>
-          <p className="mt-1 text-sm text-(--color-text-secondary)">
-            {audit.audit_type === "deep" ? "Deep audit" : "Quick audit"} · Completed{" "}
-            {audit.completed_at ? new Date(audit.completed_at).toLocaleDateString() : ""}
-          </p>
-        </div>
-        <div className="flex gap-3">
-          <Link href={`/audits/${auditId}/report`}>
-            <Button>View full report</Button>
-          </Link>
-        </div>
-      </div>
-
-      <ScoreDisplay
-        score={audit.overall_score}
-        band={audit.overall_score != null ? getScoreBand(audit.overall_score) : null}
-        confidence={audit.overall_confidence ?? undefined}
-        coverageNote={coverage?.line}
+    <div className="flex flex-col gap-10">
+      <PageHeader
+        eyebrow="Audit results"
+        title={brandName ?? "Audit"}
+        description={`${audit.audit_type === "deep" ? "Deep audit" : "Quick audit"} · Completed ${formatDate(audit.completed_at)}`}
+        actions={
+          <>
+            <a href={`/api/audits/${auditId}/pdf`}>
+              <Button variant="secondary">
+                <Icon name="download" className="h-4 w-4" />
+                PDF
+              </Button>
+            </a>
+            <Link href={`/audits/${auditId}/report`}>
+              <Button>View full report</Button>
+            </Link>
+          </>
+        }
       />
 
-      {audit.executive_summary && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Executive summary</CardTitle>
-          </CardHeader>
-          <CardBody>
-            <p className="text-sm leading-relaxed text-(--color-text)">{audit.executive_summary}</p>
-          </CardBody>
-        </Card>
-      )}
+      <ResultHero
+        tag={audit.audit_type === "deep" ? "Deep audit" : "Quick audit"}
+        tagNote={formatDate(audit.completed_at)}
+        score={audit.overall_score}
+        confidence={audit.overall_confidence ?? undefined}
+        coverageNote={coverage?.line}
+        rows={buildScoreRows(new Map((dimensions ?? []).map((d) => [d.dimension_key, d.score])), detailHref)}
+        executiveSummary={audit.executive_summary}
+        strength={strengths[0]?.title}
+        priority={topRecommendations[0]?.title}
+      />
 
-      <div>
-        <h2 className="mb-3 text-lg font-semibold text-(--color-text)">Dimension scores</h2>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-          {ALL_DIMENSION_KEYS.map((key: DimensionKey) => {
+      <section className="flex flex-col gap-4">
+        <SectionHeading
+          title="How each dimension scored"
+          description="Every score comes from a fixed rubric. Open a card to see the evidence behind it."
+        />
+        <DimensionCards
+          items={ALL_DIMENSION_KEYS.map((key) => {
             const d = dimensionByKey.get(key);
-            return (
-              <DimensionCard
-                key={key}
-                auditId={auditId}
-                dimensionKey={key}
-                label={DIMENSION_LABELS[key]}
-                score={d?.score ?? null}
-                confidence={d?.confidence ?? "low"}
-              />
-            );
+            return { key, score: d?.score ?? null, confidence: d?.confidence ?? "low", summary: d?.summary ?? null, href: detailHref(key) };
           })}
-        </div>
-      </div>
+        />
+      </section>
 
       <EvidenceLimitsCard lines={summarizeEvidenceLimits(unavailableEvidence ?? [], 8, audit.audit_type)} unscored={coverage?.unscored ?? []} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>What&apos;s working</CardTitle>
-          </CardHeader>
-          <CardBody>
-            {strengths.length > 0 ? (
-              <ul className="flex flex-col gap-4">
-                {strengths.slice(0, 3).map((f) => (
-                  <li key={f.id} className="flex flex-col gap-1">
-                    <div className="flex items-center gap-2">
-                      <FindingTypeBadge type={f.type} />
-                      <span className="font-medium text-(--color-text)">{f.title}</span>
-                    </div>
-                    <p className="text-sm text-(--color-text-secondary)">{f.description}</p>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-(--color-text-secondary)">No clear strengths identified from the evidence available.</p>
-            )}
-          </CardBody>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>What needs attention</CardTitle>
-          </CardHeader>
-          <CardBody>
-            {weaknesses.length > 0 ? (
-              <ul className="flex flex-col gap-4">
-                {weaknesses.slice(0, 3).map((f) => (
-                  <li key={f.id} className="flex flex-col gap-1">
-                    <div className="flex items-center gap-2">
-                      <FindingTypeBadge type={f.type} />
-                      <span className="font-medium text-(--color-text)">{f.title}</span>
-                    </div>
-                    <p className="text-sm text-(--color-text-secondary)">{f.description}</p>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-(--color-text-secondary)">No significant weaknesses identified.</p>
-            )}
-          </CardBody>
-        </Card>
+        <FindingsPanel
+          title="What's working"
+          description="Strengths we saw that are worth protecting and building on."
+          tone="success"
+          items={strengths.slice(0, 3).map((f) => ({ title: f.title, description: f.description }))}
+          emptyText="No clear strengths identified from the evidence available."
+        />
+        <FindingsPanel
+          title="What needs attention"
+          description="The gaps most likely to be holding your brand back right now."
+          tone="warning"
+          items={weaknesses.slice(0, 3).map((f) => ({ title: f.title, description: f.description }))}
+          emptyText="No significant weaknesses identified."
+        />
       </div>
 
+      <section className="flex flex-col gap-4">
+        <SectionHeading title="Priority actions" description="The highest-impact moves, ranked. Start at number 1." />
+        <PriorityActions
+          items={topRecommendations.map((r) => ({ title: r.title, why: r.why_it_matters, impact: r.impact, difficulty: r.difficulty }))}
+        />
+      </section>
+
       <Card>
-        <CardHeader>
-          <CardTitle>Priority actions</CardTitle>
-        </CardHeader>
-        <CardBody>
-          {topRecommendations.length > 0 ? (
-            <ol className="flex flex-col gap-4">
-              {topRecommendations.map((r, i) => (
-                <li key={r.id} className="flex gap-3">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-(--color-blue) text-xs font-semibold text-white">
-                    {i + 1}
-                  </span>
-                  <div>
-                    <p className="font-medium text-(--color-text)">{r.title}</p>
-                    <p className="text-sm text-(--color-text-secondary)">{r.why_it_matters}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p className="text-sm text-(--color-text-secondary)">No recommendations were generated.</p>
-          )}
+        <CardBody className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-lg font-semibold text-(--color-text)">Your 30-day action plan</h2>
+            <p className="mt-0.5 text-sm text-(--color-text-secondary)">A week-by-week plan, starting with the fixes that matter most.</p>
+          </div>
+          <Link href={`/audits/${auditId}/action-plan`}>
+            <Button variant="secondary">
+              Open the plan
+              <Icon name="arrowRight" className="h-4 w-4" />
+            </Button>
+          </Link>
         </CardBody>
       </Card>
 
-      <div className="flex items-center justify-between">
-        <Link href={`/audits/${auditId}/action-plan`} className="font-medium text-(--color-blue) hover:underline">
-          View your 30-day action plan →
-        </Link>
+      <div className="flex justify-end">
         <DeleteAuditButton auditId={auditId} deleteAction={deleteAuditAction} />
       </div>
     </div>

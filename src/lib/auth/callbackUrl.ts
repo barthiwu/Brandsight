@@ -24,7 +24,9 @@ export function safeNextPath(next: string | null | undefined, fallback = "/dashb
 /** Error codes the login page understands, mapped to plain sentences. */
 export const LOGIN_ERROR_MESSAGES: Record<string, string> = {
   google_unavailable: "Google sign-in isn't available right now. Please use email and password.",
-  auth_callback_failed: "We couldn't finish signing you in. Please try again, or use email and password.",
+  auth_callback_failed:
+    "We couldn't sign you in automatically. If you just confirmed your email, your account is ready: log in below.",
+  link_expired: "That link has expired or was already used. If you already confirmed your email, just log in below.",
   access_denied: "Google sign-in was cancelled. You can try again, or use email and password.",
 };
 

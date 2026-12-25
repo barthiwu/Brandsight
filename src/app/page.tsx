@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
-import { DIMENSION_LABELS, ALL_DIMENSION_KEYS } from "@/lib/scoring/dimensions";
+import { DIMENSION_LABELS, ALL_DIMENSION_KEYS, getScoreBand } from "@/lib/scoring/dimensions";
+import { ScoreCard, ScoreCallout } from "@/components/audit/ScoreCard";
+import { Icon } from "@/components/ui/Icon";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { SiteFooter } from "@/components/ui/SiteFooter";
 import { LandingMenu } from "@/components/landing/LandingMenu";
@@ -20,71 +21,6 @@ const DIMENSION_DESCRIPTIONS: Record<string, string> = {
   digital: "How well your website converts a visitor into a customer.",
   competition: "Where you stand, and where the opportunity is, versus competitors.",
 };
-
-// Stroke icons (24x24 grid) for the eight dimensions.
-const DIMENSION_ICONS: Record<string, ReactNode> = {
-  positioning: (
-    <>
-      <circle cx="12" cy="12" r="10" />
-      <circle cx="12" cy="12" r="6" />
-      <circle cx="12" cy="12" r="2" />
-    </>
-  ),
-  audience: (
-    <>
-      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-      <circle cx="9" cy="7" r="4" />
-      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-    </>
-  ),
-  messaging: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
-  content: (
-    <>
-      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-      <path d="M14 2v6h6" />
-      <path d="M16 13H8" />
-      <path d="M16 17H8" />
-    </>
-  ),
-  social: <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />,
-  visual: (
-    <>
-      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-      <circle cx="12" cy="12" r="3" />
-    </>
-  ),
-  digital: (
-    <>
-      <circle cx="12" cy="12" r="10" />
-      <path d="M2 12h20" />
-      <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-    </>
-  ),
-  competition: (
-    <>
-      <path d="M23 6l-9.5 9.5-5-5L1 18" />
-      <path d="M17 6h6v6" />
-    </>
-  ),
-};
-
-function Icon({ children, className = "h-5 w-5" }: { children: ReactNode; className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden="true"
-    >
-      {children}
-    </svg>
-  );
-}
 
 // Illustrative numbers for the sample card in the hero. Clearly labelled as a
 // sample on the card itself; it is never presented as a real customer's result.
@@ -120,91 +56,27 @@ const DELIVERABLES = [
 ];
 
 function SampleReportCard() {
-  const values = ALL_DIMENSION_KEYS.map((k) => SAMPLE_SCORES[k] ?? 0);
-  const overall = Math.round(values.reduce((a, b) => a + b, 0) / values.length);
-  const radius = 42;
-  const circumference = 2 * Math.PI * radius;
+  const rows = ALL_DIMENSION_KEYS.map((key) => ({ key, label: DIMENSION_LABELS[key], score: SAMPLE_SCORES[key] ?? 0 }));
+  const overall = Math.round(rows.reduce((sum, r) => sum + r.score, 0) / rows.length);
 
   return (
     <div className="relative mx-auto w-full max-w-md sm:max-w-lg lg:max-w-md xl:max-w-lg">
-      <div className="hidden items-center gap-2.5 rounded-xl border border-(--color-border) bg-(--color-surface) px-3.5 py-2.5 text-left shadow-lg lg:absolute lg:-top-7 lg:right-8 lg:z-10 lg:flex">
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-(--color-success)/15 text-(--color-success)">
-          <Icon className="h-4 w-4">
-            <path d="M20 6L9 17l-5-5" />
-          </Icon>
-        </span>
-        <span className="text-xs leading-tight">
-          <span className="block font-semibold text-(--color-text)">Strength</span>
-          <span className="text-(--color-text-secondary)">Consistent, recognisable visuals</span>
-        </span>
-      </div>
-      <div className="hidden items-center gap-2.5 rounded-xl border border-(--color-border) bg-(--color-surface) px-3.5 py-2.5 text-left shadow-lg lg:absolute lg:-bottom-9 lg:left-8 lg:z-10 lg:flex">
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-(--color-warning)/15 text-(--color-warning)">
-          <Icon className="h-4 w-4">
-            <circle cx="12" cy="12" r="10" />
-            <path d="M12 8v4" />
-            <path d="M12 16h.01" />
-          </Icon>
-        </span>
-        <span className="text-xs leading-tight">
-          <span className="block font-semibold text-(--color-text)">Priority 1</span>
-          <span className="text-(--color-text-secondary)">Say who you are for, up front</span>
-        </span>
-      </div>
-    <div className="rounded-2xl border border-(--color-border) bg-(--color-surface) p-5 text-left shadow-xl shadow-blue-900/10 sm:p-6">
-      <div className="flex items-center justify-between">
-        <span className="rounded-full bg-(--color-blue)/10 px-2.5 py-1 text-[0.68rem] font-semibold uppercase tracking-wider text-(--color-blue)">
-          Sample report
-        </span>
-        <span className="text-xs text-(--color-text-secondary)">Illustrative example</span>
-      </div>
-
-      <div className="mt-5 flex items-center gap-5">
-        <div className="relative h-24 w-24 shrink-0">
-          <svg viewBox="0 0 100 100" className="h-24 w-24 -rotate-90" aria-hidden="true">
-            <circle cx="50" cy="50" r={radius} fill="none" strokeWidth="9" className="stroke-(--color-border)" />
-            <circle
-              cx="50"
-              cy="50"
-              r={radius}
-              fill="none"
-              strokeWidth="9"
-              strokeLinecap="round"
-              className="stroke-(--color-blue)"
-              strokeDasharray={`${(circumference * overall) / 100} ${circumference}`}
-            />
-          </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-2xl font-bold leading-none text-(--color-navy)">{overall}</span>
-            <span className="mt-0.5 text-[0.65rem] text-(--color-text-secondary)">out of 100</span>
-          </div>
-        </div>
-        <div>
-          <p className="text-sm font-semibold text-(--color-text)">BrandSight Score</p>
-          <p className="mt-1 text-xs leading-relaxed text-(--color-text-secondary)">
-            A solid base with clear room to grow. Your plan starts with the weakest, highest-impact areas.
-          </p>
-        </div>
-      </div>
-
-      <ul className="mt-5 flex flex-col gap-2.5">
-        {ALL_DIMENSION_KEYS.map((key) => {
-          const score = SAMPLE_SCORES[key] ?? 0;
-          return (
-            <li key={key} className="grid grid-cols-[8.25rem_1fr_1.75rem] items-center gap-3 text-xs">
-              <span className="truncate text-(--color-text-secondary)">{DIMENSION_LABELS[key]}</span>
-              <span className="h-2 overflow-hidden rounded-full bg-(--color-border)">
-                <span
-                  className="bs-bar block h-full rounded-full bg-linear-to-r from-(--color-blue) to-(--color-cyan)"
-                  style={{ width: `${score}%` }}
-                />
-              </span>
-              <span className="text-right font-semibold tabular-nums text-(--color-text)">{score}</span>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
+      <ScoreCallout tone="success" label="Strength" className="hidden lg:absolute lg:-top-7 lg:right-8 lg:z-10 lg:flex">
+        Consistent, recognisable visuals
+      </ScoreCallout>
+      <ScoreCallout tone="warning" label="Priority 1" className="hidden lg:absolute lg:-bottom-9 lg:left-8 lg:z-10 lg:flex">
+        Say who you are for, up front
+      </ScoreCallout>
+      {/* The same component real results use, so this is exactly how a result looks. */}
+      <ScoreCard
+        tag="Sample report"
+        tagNote="Illustrative example"
+        score={overall}
+        band={getScoreBand(overall)}
+        confidence="medium"
+        summary="Clear strengths to build on, with room to grow in audience and content. Your plan starts with the biggest wins."
+        rows={rows}
+      />
     </div>
   );
 }
@@ -370,7 +242,7 @@ export default async function LandingPage() {
                   className="rounded-2xl border border-(--color-border) bg-(--color-surface) p-4 transition duration-200 hover:-translate-y-0.5 hover:border-(--color-blue)/50 hover:shadow-md sm:p-5"
                 >
                   <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-(--color-blue)/10 text-(--color-blue)">
-                    <Icon>{DIMENSION_ICONS[key]}</Icon>
+                    <Icon name={key} />
                   </span>
                   <p className="mt-3 font-semibold text-(--color-text)">{DIMENSION_LABELS[key]}</p>
                   <p className="mt-1 text-xs leading-relaxed text-(--color-text-secondary) sm:text-sm">{DIMENSION_DESCRIPTIONS[key]}</p>
@@ -389,9 +261,7 @@ export default async function LandingPage() {
               {DELIVERABLES.map((item) => (
                 <li key={item.title} className="flex gap-4 rounded-2xl border border-(--color-border) bg-(--color-bg) p-5">
                   <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-(--color-success)/15 text-(--color-success)">
-                    <Icon className="h-4 w-4">
-                      <path d="M20 6L9 17l-5-5" />
-                    </Icon>
+                    <Icon name="check" className="h-4 w-4" />
                   </span>
                   <div>
                     <p className="font-semibold text-(--color-text)">{item.title}</p>

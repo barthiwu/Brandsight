@@ -27,7 +27,8 @@ describe("safe next path", () => {
 describe("login error messages", () => {
   it("explains the codes the callback can send", () => {
     expect(loginErrorMessage("google_unavailable")).toContain("isn't available");
-    expect(loginErrorMessage("auth_callback_failed")).toContain("couldn't finish signing you in");
+    expect(loginErrorMessage("auth_callback_failed")).toContain("account is ready");
+    expect(loginErrorMessage("link_expired")).toContain("expired or was already used");
     expect(loginErrorMessage("access_denied")).toContain("cancelled");
     expect(loginErrorMessage("whatever")).toBeNull();
     expect(loginErrorMessage(undefined)).toBeNull();

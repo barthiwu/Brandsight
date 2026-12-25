@@ -80,6 +80,16 @@ function findComponentName(element: unknown): string | undefined {
   return undefined;
 }
 
+/** True if a component with this function name appears anywhere in the tree. */
+function containsComponent(element: unknown, name: string): boolean {
+  if (!element || typeof element !== "object") return false;
+  const el = element as { type?: unknown; props?: { children?: unknown } };
+  if (typeof el.type === "function" && (el.type as { name?: string }).name === name) return true;
+  const children = el.props?.children;
+  const list = Array.isArray(children) ? children : [children];
+  return list.some((child) => containsComponent(child, name));
+}
+
 describe("AuditPage status routing", () => {
   beforeEach(() => {
     vi.resetModules();
@@ -89,7 +99,7 @@ describe("AuditPage status routing", () => {
   it("renders the onboarding wizard for a draft audit", async () => {
     state.audit = { id: "audit-1", status: "draft", brand_id: "brand-1", audit_type: "quick" };
     const result = await renderAuditPage();
-    expect(findComponentName(result)).toBe("OnboardingWizard");
+    expect(containsComponent(result, "OnboardingWizard")).toBe(true);
   });
 
   it("renders ProcessingView (which triggers the pipeline) for a ready audit — the fix", async () => {

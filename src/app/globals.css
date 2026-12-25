@@ -13,6 +13,13 @@
   --color-success: #16a34a;
   --color-warning: #d97706;
   --color-danger: #dc2626;
+  /* Text colours for small labels on a tinted background of the matching
+     colour (badges, alerts). Darker than the base colours in light mode so
+     they stay readable; lighter in dark mode. */
+  --color-success-text: #15803d;
+  --color-warning-text: #b45309;
+  --color-danger-text: #b91c1c;
+  --color-info-text: #1d4ed8;
   /* The app's wordmark ("BrandSight" in every header/nav — see
      ThemeToggle.tsx's sibling instances across layout.tsx-rendered pages)
      is navy on the light background. Kept as its own token, separate from
@@ -51,6 +58,10 @@
   --color-success: #22c55e;
   --color-warning: #f59e0b;
   --color-danger: #f87171;
+  --color-success-text: #4ade80;
+  --color-warning-text: #fbbf24;
+  --color-danger-text: #f87171;
+  --color-info-text: #93c5fd;
   /* The one deliberate exception to "headings stay light-on-dark": the
      logo/wordmark goes blue in dark mode, per spec, instead of following
      --color-navy's flip to near-white. */
@@ -70,6 +81,10 @@
   --color-success: var(--color-success);
   --color-warning: var(--color-warning);
   --color-danger: var(--color-danger);
+  --color-success-text: var(--color-success-text);
+  --color-warning-text: var(--color-warning-text);
+  --color-danger-text: var(--color-danger-text);
+  --color-info-text: var(--color-info-text);
   --color-logo: var(--color-logo);
   --font-sans: var(--font-inter);
 }
@@ -129,4 +144,13 @@ body {
   html:has([data-landing]) {
     scroll-behavior: smooth;
   }
+}
+
+@keyframes bs-slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
+.bs-progress { animation: bs-slide 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .bs-progress { animation: none; transform: translateX(100%); }
 }

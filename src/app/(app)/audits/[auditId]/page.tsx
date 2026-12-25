@@ -6,6 +6,7 @@ import { FailedView } from "@/components/audit/FailedView";
 import { AuditOverview } from "@/components/audit/AuditOverview";
 import { DeleteAuditButton } from "@/components/audit/DeleteAuditButton";
 import { Alert } from "@/components/ui/Alert";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { buildAnswersWithBrandPrefill } from "@/lib/questions/prefill";
 import { deleteAuditAction } from "@/lib/actions/audits";
 import { STALE_AUDIT_ERROR, sweepStaleAudits } from "@/lib/audits/staleSweep";
@@ -56,9 +57,12 @@ export default async function AuditPage({ params }: AuditPageProps) {
 
     return (
       <div className="flex flex-col gap-6">
-        <h1 className="text-2xl font-semibold text-(--color-text)">
-          {audit.audit_type === "deep" ? "Deep audit" : "Quick audit"} — {brand?.name}
-        </h1>
+        <PageHeader
+          title={brand?.name ?? "Your audit"}
+          eyebrow={audit.audit_type === "deep" ? "Deep audit" : "Quick audit"}
+          description="Answer a few questions about the business. Your answers save as you go, so you can leave and come back."
+          back={{ href: "/audits", label: "Back to audits" }}
+        />
         <OnboardingWizard
           auditId={auditId}
           brandId={audit.brand_id}

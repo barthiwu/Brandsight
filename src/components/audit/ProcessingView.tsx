@@ -60,11 +60,13 @@ export function ProcessingView({ auditId }: { auditId: string }) {
   }, [auditId, router]);
 
   return (
-    <div className="flex flex-col items-center gap-4 rounded-xl border border-(--color-border) bg-(--color-surface) p-12 text-center">
+    <div className="mx-auto flex max-w-xl flex-col items-center gap-5 rounded-2xl border border-(--color-border) bg-(--color-surface) p-8 text-center shadow-sm sm:p-12">
       <LoadingState label={message} />
-      <p className="max-w-sm text-xs text-(--color-text-secondary)">
-        This usually takes a couple of minutes. Feel free to leave this page — your audit will be waiting when you
-        come back.
+      <div className="h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-(--color-border)" aria-hidden="true">
+        <div className="bs-progress h-full w-1/3 rounded-full bg-linear-to-r from-(--color-blue) to-(--color-cyan)" />
+      </div>
+      <p className="max-w-sm text-sm leading-relaxed text-(--color-text-secondary)">
+        This usually takes a couple of minutes. You can leave this page. Your audit will be waiting when you come back.
       </p>
     </div>
   );

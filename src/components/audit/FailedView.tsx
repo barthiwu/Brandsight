@@ -9,15 +9,14 @@ export function FailedView({ auditId, errorMessage }: { auditId: string; errorMe
   const [isPending, startTransition] = useTransition();
 
   return (
-    <div className="flex flex-col gap-4 rounded-xl border border-(--color-border) bg-(--color-surface) p-8">
+    <div className="flex flex-col gap-4 mx-auto max-w-xl rounded-2xl border border-(--color-border) bg-(--color-surface) p-6 shadow-sm sm:p-8">
       <Alert tone="error">
         We couldn&apos;t finish this audit. {errorMessage ? "" : "Please try again."}
       </Alert>
       <p className="text-sm text-(--color-text-secondary)">
-        Nothing you entered was lost — your answers, brand details, and any uploads are saved. You can retry the
-        analysis now.
+        Nothing you entered was lost. Your answers, brand details and any uploads are saved, so you can retry the analysis now.
       </p>
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         <Button isLoading={isPending} onClick={() => startTransition(() => retryAuditAction(auditId))}>
           Retry audit
         </Button>
