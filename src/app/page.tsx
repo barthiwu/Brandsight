@@ -4,6 +4,10 @@ import { Button } from "@/components/ui/Button";
 import { DIMENSION_LABELS, ALL_DIMENSION_KEYS } from "@/lib/scoring/dimensions";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { SiteFooter } from "@/components/ui/SiteFooter";
+import { LandingMenu } from "@/components/landing/LandingMenu";
+
+// Content width: 72rem on laptops, 80rem on large desktops.
+const WIDE = "mx-auto max-w-6xl xl:max-w-7xl";
 
 const DIMENSION_DESCRIPTIONS: Record<string, string> = {
   positioning: "Is it obvious what you offer, to whom, and why it matters?",
@@ -100,6 +104,13 @@ const STEPS = [
   { title: "Get your score and plan", desc: "A clear score, honest findings and a week-by-week 30-day plan you can download." },
 ];
 
+const STATS = [
+  { value: "8", label: "Dimensions scored" },
+  { value: "30-day", label: "Action plan" },
+  { value: "PDF", label: "Report with your brand" },
+  { value: "Free", label: "No card needed" },
+];
+
 const DELIVERABLES = [
   { title: "Your BrandSight Score", desc: "One clear number, plus a score for each of the eight dimensions." },
   { title: "Strengths and weaknesses", desc: "Evidence-backed findings. Never invented, always explained." },
@@ -114,7 +125,32 @@ function SampleReportCard() {
   const circumference = 2 * Math.PI * radius;
 
   return (
-    <div className="mx-auto w-full max-w-md rounded-2xl border border-(--color-border) bg-(--color-surface) p-5 text-left shadow-xl shadow-blue-900/10 sm:p-6">
+    <div className="relative mx-auto w-full max-w-md sm:max-w-lg lg:max-w-md xl:max-w-lg">
+      <div className="hidden items-center gap-2.5 rounded-xl border border-(--color-border) bg-(--color-surface) px-3.5 py-2.5 text-left shadow-lg lg:absolute lg:-top-7 lg:right-8 lg:z-10 lg:flex">
+        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-(--color-success)/15 text-(--color-success)">
+          <Icon className="h-4 w-4">
+            <path d="M20 6L9 17l-5-5" />
+          </Icon>
+        </span>
+        <span className="text-xs leading-tight">
+          <span className="block font-semibold text-(--color-text)">Strength</span>
+          <span className="text-(--color-text-secondary)">Consistent, recognisable visuals</span>
+        </span>
+      </div>
+      <div className="hidden items-center gap-2.5 rounded-xl border border-(--color-border) bg-(--color-surface) px-3.5 py-2.5 text-left shadow-lg lg:absolute lg:-bottom-9 lg:left-8 lg:z-10 lg:flex">
+        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-(--color-warning)/15 text-(--color-warning)">
+          <Icon className="h-4 w-4">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M12 8v4" />
+            <path d="M12 16h.01" />
+          </Icon>
+        </span>
+        <span className="text-xs leading-tight">
+          <span className="block font-semibold text-(--color-text)">Priority 1</span>
+          <span className="text-(--color-text-secondary)">Say who you are for, up front</span>
+        </span>
+      </div>
+    <div className="rounded-2xl border border-(--color-border) bg-(--color-surface) p-5 text-left shadow-xl shadow-blue-900/10 sm:p-6">
       <div className="flex items-center justify-between">
         <span className="rounded-full bg-(--color-blue)/10 px-2.5 py-1 text-[0.68rem] font-semibold uppercase tracking-wider text-(--color-blue)">
           Sample report
@@ -168,87 +204,122 @@ function SampleReportCard() {
         })}
       </ul>
     </div>
+    </div>
   );
 }
 
 export default function LandingPage() {
   return (
-    <div className="flex min-h-screen flex-col bg-(--color-bg)">
+    <div data-landing className="flex min-h-screen flex-col bg-(--color-bg)">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-(--color-blue) focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
+      >
+        Skip to content
+      </a>
       <header className="sticky top-0 z-40 border-b border-(--color-border) bg-(--color-surface)/85 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:px-6 sm:py-4">
-          <span className="inline-flex items-center gap-2 text-xl font-bold tracking-tight text-(--color-logo) sm:gap-2.5 sm:text-[1.63rem]">
+        <div className={`${WIDE} flex items-center justify-between gap-2 px-4 py-3 sm:px-6 sm:py-4`}>
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 text-xl font-bold tracking-tight text-(--color-logo) sm:gap-2.5 sm:text-[1.63rem]"
+          >
             <BrandMark className="h-7 w-7 sm:h-8 sm:w-8" />
             BrandSight
-          </span>
-          <nav className="flex items-center gap-1 sm:gap-4">
-            <Link
-              href="/how-it-works"
-              className="hidden whitespace-nowrap text-sm font-medium text-(--color-text-secondary) hover:text-(--color-text) sm:inline"
-            >
-              How it works
-            </Link>
+          </Link>
+          <nav aria-label="Main" className="flex items-center gap-1 sm:gap-2 lg:gap-3">
+            <div className="hidden items-center lg:flex lg:gap-1">
+              {[
+                { href: "#how-it-works", label: "How it works" },
+                { href: "#dimensions", label: "What we measure" },
+                { href: "#included", label: "What you get" },
+              ].map((l) => (
+                <a
+                  key={l.href}
+                  href={l.href}
+                  className="whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium text-(--color-text-secondary) hover:text-(--color-text)"
+                >
+                  {l.label}
+                </a>
+              ))}
+            </div>
             <Link
               href="/login"
-              className="whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium text-(--color-text-secondary) hover:text-(--color-text)"
+              className="hidden whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium text-(--color-text-secondary) hover:text-(--color-text) sm:block"
             >
               Log in
             </Link>
             <Link href="/signup">
               <Button size="sm" className="whitespace-nowrap">
-                Start free audit
+                <span className="sm:hidden">Free audit</span>
+                <span className="hidden sm:inline">Start free audit</span>
               </Button>
             </Link>
+            <LandingMenu />
           </nav>
         </div>
       </header>
 
-      <main className="flex-1">
+      <main id="main" className="flex-1">
         {/* Hero */}
         <section className="relative overflow-hidden">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-[30rem] bg-[radial-gradient(60%_60%_at_50%_0%,rgba(37,99,235,0.22),transparent_70%)]"
+            className="pointer-events-none absolute inset-x-0 top-0 h-[34rem] bg-[radial-gradient(60%_60%_at_50%_0%,rgba(37,99,235,0.22),transparent_70%)] lg:bg-[radial-gradient(45%_60%_at_75%_10%,rgba(37,99,235,0.22),transparent_70%)]"
           />
-          <div className="relative mx-auto grid max-w-6xl gap-10 px-4 pb-14 pt-10 sm:px-6 sm:pt-16 lg:grid-cols-2 lg:items-center lg:gap-14 lg:pb-24 lg:pt-20">
-            <div className="text-center lg:text-left">
-              <p className="inline-flex items-center gap-2 rounded-full border border-(--color-border) bg-(--color-surface) px-3 py-1 text-xs font-medium text-(--color-text-secondary)">
-                <span className="h-1.5 w-1.5 rounded-full bg-(--color-success)" aria-hidden="true" />
-                Free. AI-powered. No credit card.
-              </p>
-              <h1 className="mt-5 text-[2.6rem] font-bold leading-[1.05] tracking-tight text-(--color-navy) sm:text-6xl">
-                See Your Brand{" "}
-                <span className="bg-linear-to-r from-(--color-blue) to-(--color-cyan) bg-clip-text text-transparent">
-                  Clearly.
-                </span>
-              </h1>
-              <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-(--color-text-secondary) sm:text-lg lg:mx-0">
-                Find out what&apos;s working, what&apos;s holding you back, and what to fix next. A free marketing
-                audit for small and growing businesses, backed by evidence, not guesswork.
-              </p>
-              <div className="mt-7 flex flex-col items-stretch gap-3 sm:flex-row sm:justify-center lg:justify-start">
-                <Link href="/signup" className="block sm:inline-block">
-                  <Button size="lg" className="w-full">
-                    Start a Free Audit
-                  </Button>
-                </Link>
-                <Link href="/how-it-works" className="block sm:inline-block">
-                  <Button size="lg" variant="secondary" className="w-full">
-                    See how it works
-                  </Button>
-                </Link>
+          <div className={`${WIDE} relative px-4 pb-12 pt-10 sm:px-6 sm:pt-14 lg:pb-16 lg:pt-20`}>
+            <div className="grid gap-12 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:gap-16">
+              <div className="text-center lg:text-left">
+                <p className="inline-flex items-center gap-2 rounded-full border border-(--color-border) bg-(--color-surface) px-3 py-1 text-xs font-medium text-(--color-text-secondary) sm:text-sm">
+                  <span className="h-1.5 w-1.5 rounded-full bg-(--color-success)" aria-hidden="true" />
+                  Free. AI-powered. No credit card.
+                </p>
+                <h1 className="mt-5 text-[2.6rem] font-bold leading-[1.05] tracking-tight text-(--color-navy) sm:text-6xl lg:text-6xl xl:text-7xl">
+                  See Your Brand{" "}
+                  <span className="bg-linear-to-r from-(--color-blue) to-(--color-cyan) bg-clip-text text-transparent">
+                    Clearly.
+                  </span>
+                </h1>
+                <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-(--color-text-secondary) sm:max-w-2xl sm:text-xl lg:mx-0 lg:max-w-xl">
+                  Find out what&apos;s working, what&apos;s holding you back, and what to fix next. A free marketing
+                  audit for small and growing businesses, backed by evidence, not guesswork.
+                </p>
+                <div className="mt-7 flex flex-col items-stretch gap-3 sm:flex-row sm:justify-center lg:justify-start">
+                  <Link href="/signup" className="block sm:inline-block">
+                    <Button size="lg" className="w-full">
+                      Start a Free Audit
+                    </Button>
+                  </Link>
+                  <Link href="#how-it-works" className="block sm:inline-block">
+                    <Button size="lg" variant="secondary" className="w-full">
+                      See how it works
+                    </Button>
+                  </Link>
+                </div>
+                <p className="mt-4 text-xs text-(--color-text-secondary) sm:text-sm">Takes a few minutes. Your report is yours to download.</p>
               </div>
-              <p className="mt-4 text-xs text-(--color-text-secondary)">Takes a few minutes. Your report is yours to download.</p>
+
+              <SampleReportCard />
             </div>
 
-            <SampleReportCard />
+            <dl className="mt-14 grid grid-cols-2 overflow-hidden rounded-2xl border border-(--color-border) bg-(--color-surface) md:grid-cols-4 lg:mt-20">
+              {STATS.map((stat, i) => (
+                <div
+                  key={stat.label}
+                  className={`flex flex-col px-4 py-5 text-center sm:py-6 ${i % 2 === 1 ? "border-l border-(--color-border)" : ""} ${i > 1 ? "border-t border-(--color-border) md:border-t-0" : ""} ${i > 0 ? "md:border-l md:border-(--color-border)" : ""}`}
+                >
+                  <dt className="order-2 mt-1 text-xs text-(--color-text-secondary) sm:text-sm">{stat.label}</dt>
+                  <dd className="text-2xl font-bold text-(--color-navy) sm:text-3xl lg:text-4xl">{stat.value}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
         </section>
 
         {/* Steps */}
-        <section className="border-y border-(--color-border) bg-(--color-surface) py-14 sm:py-16">
-          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+        <section id="how-it-works" className="scroll-mt-16 border-y border-(--color-border) bg-(--color-surface) py-14 sm:py-20">
+          <div className={`${WIDE} px-4 sm:px-6`}>
             <p className="text-center text-xs font-semibold uppercase tracking-wider text-(--color-blue)">How it works</p>
-            <h2 className="mt-2 text-center text-2xl font-bold text-(--color-navy) sm:text-3xl">Three steps to a clear picture</h2>
+            <h2 className="mt-2 text-center text-2xl font-bold text-(--color-navy) sm:text-3xl lg:text-4xl">Three steps to a clear picture</h2>
             <ol className="mt-9 grid gap-4 sm:grid-cols-3">
               {STEPS.map((step, i) => (
                 <li key={step.title} className="flex gap-4 rounded-2xl border border-(--color-border) bg-(--color-bg) p-5 sm:flex-col sm:gap-3">
@@ -271,10 +342,10 @@ export default function LandingPage() {
         </section>
 
         {/* Dimensions */}
-        <section className="py-14 sm:py-16">
-          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+        <section id="dimensions" className="scroll-mt-16 py-14 sm:py-20">
+          <div className={`${WIDE} px-4 sm:px-6`}>
             <p className="text-center text-xs font-semibold uppercase tracking-wider text-(--color-blue)">What we measure</p>
-            <h2 className="mt-2 text-center text-2xl font-bold text-(--color-navy) sm:text-3xl">Eight dimensions, one clear score</h2>
+            <h2 className="mt-2 text-center text-2xl font-bold text-(--color-navy) sm:text-3xl lg:text-4xl">Eight dimensions, one clear score</h2>
             <p className="mx-auto mt-3 max-w-2xl text-center text-sm leading-relaxed text-(--color-text-secondary) sm:text-base">
               Every dimension that actually moves the needle, scored with a transparent rubric.
             </p>
@@ -282,7 +353,7 @@ export default function LandingPage() {
               {ALL_DIMENSION_KEYS.map((key) => (
                 <div
                   key={key}
-                  className="rounded-2xl border border-(--color-border) bg-(--color-surface) p-4 transition-colors hover:border-(--color-blue)/50 sm:p-5"
+                  className="rounded-2xl border border-(--color-border) bg-(--color-surface) p-4 transition duration-200 hover:-translate-y-0.5 hover:border-(--color-blue)/50 hover:shadow-md sm:p-5"
                 >
                   <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-(--color-blue)/10 text-(--color-blue)">
                     <Icon>{DIMENSION_ICONS[key]}</Icon>
@@ -296,10 +367,10 @@ export default function LandingPage() {
         </section>
 
         {/* Deliverables */}
-        <section className="border-y border-(--color-border) bg-(--color-surface) py-14 sm:py-16">
+        <section id="included" className="scroll-mt-16 border-y border-(--color-border) bg-(--color-surface) py-14 sm:py-20">
           <div className="mx-auto max-w-5xl px-4 sm:px-6">
             <p className="text-center text-xs font-semibold uppercase tracking-wider text-(--color-blue)">Included</p>
-            <h2 className="mt-2 text-center text-2xl font-bold text-(--color-navy) sm:text-3xl">What you get, free</h2>
+            <h2 className="mt-2 text-center text-2xl font-bold text-(--color-navy) sm:text-3xl lg:text-4xl">What you get, free</h2>
             <ul className="mt-9 grid gap-4 sm:grid-cols-2">
               {DELIVERABLES.map((item) => (
                 <li key={item.title} className="flex gap-4 rounded-2xl border border-(--color-border) bg-(--color-bg) p-5">
@@ -319,10 +390,10 @@ export default function LandingPage() {
         </section>
 
         {/* Evidence */}
-        <section className="py-14 sm:py-16">
+        <section className="py-14 sm:py-20">
           <div className="mx-auto max-w-4xl px-4 text-center sm:px-6">
             <p className="text-xs font-semibold uppercase tracking-wider text-(--color-blue)">Our promise</p>
-            <h2 className="mt-2 text-2xl font-bold text-(--color-navy) sm:text-3xl">Evidence over invention</h2>
+            <h2 className="mt-2 text-2xl font-bold text-(--color-navy) sm:text-3xl lg:text-4xl">Evidence over invention</h2>
             <p className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-(--color-text-secondary) sm:text-base">
               Every finding in your report is labelled, so you always know how much to trust it.
             </p>

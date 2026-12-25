@@ -122,3 +122,11 @@ body {
     animation: none;
   }
 }
+
+/* Smooth in-page scrolling for the landing page's section links, unless the
+   visitor prefers reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  html:has([data-landing]) {
+    scroll-behavior: smooth;
+  }
+}
