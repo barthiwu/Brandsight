@@ -12,21 +12,26 @@ interface FieldWrapperProps {
   required?: boolean;
   description?: string;
   error?: string;
+  /** Optional control shown at the right end of the label row (e.g. the show/hide password button). */
+  labelAction?: ReactNode;
   children: ReactNode;
 }
 
-export function FieldWrapper({ label, htmlFor, required, description, error, children }: FieldWrapperProps) {
+export function FieldWrapper({ label, htmlFor, required, description, error, labelAction, children }: FieldWrapperProps) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={htmlFor} className="text-sm font-medium text-(--color-text)">
-        {label}
-        {required && (
-          <span className="text-(--color-danger)" aria-hidden="true">
-            {" "}
-            *
-          </span>
-        )}
-      </label>
+      <div className="flex items-center justify-between gap-3">
+        <label htmlFor={htmlFor} className="text-sm font-medium text-(--color-text)">
+          {label}
+          {required && (
+            <span className="text-(--color-danger)" aria-hidden="true">
+              {" "}
+              *
+            </span>
+          )}
+        </label>
+        {labelAction}
+      </div>
       {description && <p className="text-xs text-(--color-text-secondary)">{description}</p>}
       {children}
       {error && (
@@ -49,43 +54,47 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
     const fieldId = id ?? props.name ?? label;
     // Every password field in the app (login, signup, reset-password) goes
     // through this one shared component, so the show/hide toggle is added
-    // here rather than in each form — it covers every current password
+    // here rather than in each form: it covers every current password
     // field and any future one automatically, with no per-form wiring.
+    //
+    // The toggle sits in the label row, ABOVE the field, not inside the
+    // field's right edge. Inside the field it was easy to lose: password
+    // managers and browser extensions draw their own icon over that exact
+    // spot and swallow the tap, and on phones the tap that dismissed the
+    // keyboard moved the page and missed the button.
     const isPassword = type === "password";
     const [revealed, setRevealed] = useState(false);
 
-    const inputEl = (
-      <input
-        ref={ref}
-        id={fieldId}
-        type={isPassword ? (revealed ? "text" : "password") : type}
-        required={required}
-        aria-invalid={!!error}
-        aria-describedby={error ? `${fieldId}-error` : undefined}
-        className={`${baseInputClasses} ${isPassword ? "pr-11" : ""} ${error ? "border-(--color-danger)" : ""} ${className}`}
-        {...props}
-      />
-    );
+    const toggle = isPassword ? (
+      <button
+        type="button"
+        // Keeps the field focused (and the phone keyboard open) so the
+        // page does not shift under the finger between touch and click.
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setRevealed((prev) => !prev)}
+        disabled={props.disabled}
+        aria-label={revealed ? "Hide password" : "Show password"}
+        aria-pressed={revealed}
+        aria-controls={fieldId}
+        className="-my-1 inline-flex min-h-9 touch-manipulation items-center gap-1.5 rounded-md px-2 text-xs font-medium text-(--color-text-secondary) hover:text-(--color-text) disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--color-blue)"
+      >
+        {revealed ? <EyeOffIcon /> : <EyeIcon />}
+        {revealed ? "Hide" : "Show"}
+      </button>
+    ) : undefined;
 
     return (
-      <FieldWrapper label={label} htmlFor={fieldId} required={required} description={description} error={error}>
-        {isPassword ? (
-          <div className="relative">
-            {inputEl}
-            <button
-              type="button"
-              onClick={() => setRevealed((prev) => !prev)}
-              disabled={props.disabled}
-              aria-label={revealed ? "Hide password" : "Show password"}
-              title={revealed ? "Hide password" : "Show password"}
-              className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-(--color-text-secondary) hover:text-(--color-text) disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--color-blue)"
-            >
-              {revealed ? <EyeOffIcon /> : <EyeIcon />}
-            </button>
-          </div>
-        ) : (
-          inputEl
-        )}
+      <FieldWrapper label={label} htmlFor={fieldId} required={required} description={description} error={error} labelAction={toggle}>
+        <input
+          ref={ref}
+          id={fieldId}
+          type={isPassword ? (revealed ? "text" : "password") : type}
+          required={required}
+          aria-invalid={!!error}
+          aria-describedby={error ? `${fieldId}-error` : undefined}
+          className={`${baseInputClasses} ${error ? "border-(--color-danger)" : ""} ${className}`}
+          {...props}
+        />
       </FieldWrapper>
     );
   }
@@ -94,7 +103,7 @@ Input.displayName = "Input";
 
 function EyeIcon() {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path
         d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"
         stroke="currentColor"
@@ -109,7 +118,7 @@ function EyeIcon() {
 
 function EyeOffIcon() {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path
         d="M17.94 17.94A10.94 10.94 0 0112 19c-7 0-11-7-11-7a18.5 18.5 0 015.06-5.94M9.9 4.24A10.94 10.94 0 0112 4c7 0 11 7 11 7a18.5 18.5 0 01-2.16 3.19M14.12 14.12a3 3 0 11-4.24-4.24"
         stroke="currentColor"
