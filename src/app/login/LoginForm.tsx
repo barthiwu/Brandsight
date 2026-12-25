@@ -11,6 +11,7 @@ import {
 import { Input } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
 import { Alert } from "@/components/ui/Alert";
+import { GoogleIcon, OrDivider } from "@/components/auth/AuthParts";
 
 const initialState: AuthActionState = {};
 
@@ -19,7 +20,7 @@ export function LoginForm({ redirectTo, oauthError }: { redirectTo?: string; oau
   const [resendState, resendFormAction, isResendPending] = useActionState(resendConfirmationAction, initialState);
 
   return (
-    <div className="flex flex-col gap-4 rounded-xl border border-(--color-border) bg-(--color-surface) p-6 shadow-sm sm:p-8">
+    <div className="flex flex-col gap-4 rounded-2xl border border-(--color-border) bg-(--color-surface) p-5 shadow-sm sm:p-8">
       {oauthError && <Alert tone="warning">{oauthError}</Alert>}
       {state.error && !resendState.success && <Alert tone="error">{state.error}</Alert>}
 
@@ -35,27 +36,24 @@ export function LoginForm({ redirectTo, oauthError }: { redirectTo?: string; oau
       {resendState.success && <Alert tone="success">{resendState.success}</Alert>}
 
       <form action={signInWithGoogleAction}>
-        <Button type="submit" variant="secondary" className="w-full">
+        <Button type="submit" variant="secondary" size="lg" className="w-full">
+          <GoogleIcon />
           Continue with Google
         </Button>
       </form>
 
-      <div className="flex items-center gap-3 text-xs text-(--color-text-secondary)">
-        <div className="h-px flex-1 bg-(--color-border)" />
-        or
-        <div className="h-px flex-1 bg-(--color-border)" />
-      </div>
+      <OrDivider>or use your email</OrDivider>
 
       <form action={formAction} className="flex flex-col gap-4" noValidate>
         {redirectTo && <input type="hidden" name="redirectTo" value={redirectTo} />}
-        <Input label="Email" name="email" type="email" autoComplete="email" required />
+        <Input label="Email" name="email" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required />
         <Input label="Password" name="password" type="password" autoComplete="current-password" required />
         <div className="text-right text-sm">
           <Link href="/forgot-password" className="font-medium text-(--color-blue) hover:underline">
             Forgot password?
           </Link>
         </div>
-        <Button type="submit" isLoading={isPending} className="w-full">
+        <Button type="submit" size="lg" isLoading={isPending} className="w-full">
           Log in
         </Button>
       </form>

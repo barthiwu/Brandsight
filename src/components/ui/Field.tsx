@@ -4,7 +4,7 @@ import { forwardRef, useState } from "react";
 import type { InputHTMLAttributes, TextareaHTMLAttributes, SelectHTMLAttributes, ReactNode } from "react";
 
 const baseInputClasses =
-  "w-full rounded-lg border border-(--color-border) bg-(--color-surface) px-3.5 py-2.5 text-sm text-(--color-text) placeholder:text-(--color-text-secondary) focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--color-blue) disabled:bg-(--color-bg) disabled:text-(--color-text-secondary)";
+  "w-full rounded-lg border border-(--color-border) bg-(--color-surface) px-3.5 py-3 text-base text-(--color-text) sm:py-2.5 sm:text-sm placeholder:text-(--color-text-secondary) focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--color-blue) disabled:bg-(--color-bg) disabled:text-(--color-text-secondary)";
 
 interface FieldWrapperProps {
   label: string;

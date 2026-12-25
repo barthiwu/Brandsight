@@ -12,7 +12,7 @@ export function ResetPasswordForm() {
   const [state, formAction, isPending] = useActionState(resetPasswordAction, initialState);
 
   return (
-    <div className="flex flex-col gap-4 rounded-xl border border-(--color-border) bg-(--color-surface) p-6 shadow-sm sm:p-8">
+    <div className="flex flex-col gap-4 rounded-2xl border border-(--color-border) bg-(--color-surface) p-5 shadow-sm sm:p-8">
       {state.error && <Alert tone="error">{state.error}</Alert>}
       <form action={formAction} className="flex flex-col gap-4" noValidate>
         <Input
@@ -24,7 +24,7 @@ export function ResetPasswordForm() {
           description="At least 8 characters."
           required
         />
-        <Button type="submit" isLoading={isPending} className="w-full">
+        <Button type="submit" size="lg" isLoading={isPending} className="w-full">
           Set new password
         </Button>
       </form>
