@@ -9,7 +9,9 @@ export const LEGAL = {
   company: "Blitz Haus LTD",
   country: "Nigeria",
   city: "Lagos",
-  /** The only public way to contact us: the Blitz SMA Instagram account. */
+  /** Public contact address (Cloudflare Email Routing on blitzsma.com). */
+  email: "hello@blitzsma.com",
+  /** Public contact account: the Blitz SMA Instagram. */
   handle: "@Blitzsma",
   instagramUrl: "https://www.instagram.com/blitzsma/",
   /** Shown at the top of both pages. Update when either document changes. */

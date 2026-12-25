@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { DIMENSION_LABELS, ALL_DIMENSION_KEYS } from "@/lib/scoring/dimensions";
 import { BrandMark } from "@/components/ui/BrandMark";
+import { SiteFooter } from "@/components/ui/SiteFooter";
 
 const DIMENSION_DESCRIPTIONS: Record<string, string> = {
   positioning: "Is it obvious what you offer, to whom, and why it matters?",
@@ -112,25 +113,7 @@ export default function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-t border-(--color-border) bg-(--color-surface) py-8">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 text-xs text-(--color-text-secondary) sm:flex-row sm:px-6">
-          <span>© {new Date().getFullYear()} BrandSight. A free tool from Blitz SMA.</span>
-          <div className="flex gap-4">
-            <Link href="/how-it-works" className="hover:text-(--color-text)">
-              How it works
-            </Link>
-            <Link href="/terms" className="hover:text-(--color-text)">
-              Terms
-            </Link>
-            <Link href="/privacy" className="hover:text-(--color-text)">
-              Privacy
-            </Link>
-            <Link href="/login" className="hover:text-(--color-text)">
-              Log in
-            </Link>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

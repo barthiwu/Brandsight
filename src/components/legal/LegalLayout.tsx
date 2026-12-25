@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { LEGAL } from "@/lib/legal/config";
 import { BrandMark } from "@/components/ui/BrandMark";
+import { SiteFooter } from "@/components/ui/SiteFooter";
 
 export function LegalLayout({ title, intro, children }: { title: string; intro: string; children: ReactNode }) {
   return (
@@ -26,22 +27,7 @@ export function LegalLayout({ title, intro, children }: { title: string; intro: 
         <div className="mt-10 flex flex-col gap-8">{children}</div>
       </main>
 
-      <footer className="border-t border-(--color-border) bg-(--color-surface) py-8">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 text-xs text-(--color-text-secondary) sm:flex-row sm:px-6">
-          <span>© {new Date().getFullYear()} BrandSight. A free tool from {LEGAL.operator}.</span>
-          <div className="flex gap-4">
-            <Link href="/how-it-works" className="hover:text-(--color-text)">
-              How it works
-            </Link>
-            <Link href="/terms" className="hover:text-(--color-text)">
-              Terms
-            </Link>
-            <Link href="/privacy" className="hover:text-(--color-text)">
-              Privacy
-            </Link>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }
@@ -63,17 +49,17 @@ export function UL({ children }: { children: ReactNode }) {
   return <ul className="flex list-disc flex-col gap-2 pl-5 text-sm leading-relaxed text-(--color-text)">{children}</ul>;
 }
 
-/** How to reach the operator: Instagram only, on purpose. */
+/** How to reach the operator: the public email first, Instagram as a second route. */
 export function ContactLine() {
+  const linkClass = "font-medium text-(--color-blue) hover:underline";
   return (
     <P>
-      Message {LEGAL.operator} on Instagram at{" "}
-      <a
-        href={LEGAL.instagramUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="font-medium text-(--color-blue) hover:underline"
-      >
+      Email{" "}
+      <a href={`mailto:${LEGAL.email}`} className={linkClass}>
+        {LEGAL.email}
+      </a>
+      , or message {LEGAL.operator} on Instagram at{" "}
+      <a href={LEGAL.instagramUrl} target="_blank" rel="noopener noreferrer" className={linkClass}>
         {LEGAL.handle}
       </a>
       , and we will reply.
