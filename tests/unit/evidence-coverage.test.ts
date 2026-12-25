@@ -149,7 +149,9 @@ describe("limits wording and screenshot coverage", () => {
       "deep"
     );
     expect(own).toBe("Your Instagram @x profile could not be read directly: the platform blocks automated visitors. Upload screenshots of it to include it.");
-    expect(rival).toContain('Competitor "Rival Co"\'s Instagram');
+    expect(rival).toContain("The Instagram");
+    expect(rival).toContain("profile of competitor Rival Co could not be read directly");
+    expect(rival).not.toContain('"');
     expect(rival.endsWith("…")).toBe(false);
   });
 

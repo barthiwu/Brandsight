@@ -9,6 +9,7 @@ import { attentionFindings } from "@/lib/report/findingsView";
 import { buildPalette, type BrandPalette } from "@/lib/brand/color";
 import { brandInitials, fitInside, type LogoImage } from "@/lib/pdf/logoLayout";
 import { LEGAL } from "@/lib/legal/config";
+import { capitalizeFirst, formatReportDate } from "@/lib/report/text";
 
 // Brand colors from spec §8, expressed as static hex (react-pdf has no
 // CSS custom property support).
@@ -160,7 +161,7 @@ export function AuditReportDocument(props: AuditReportDocumentProps) {
             <View style={{ width: 64, height: 4, backgroundColor: palette.fill, marginTop: 20, marginBottom: 20 }} />
             <Text style={{ fontSize: 13, color: COLORS.textSecondary }}>
               {auditType === "deep" ? "Deep Audit" : "Quick Audit"}
-              {completedAt ? `  ·  ${new Date(completedAt).toLocaleDateString()}` : ""}
+              {completedAt ? `  ·  ${formatReportDate(completedAt)}` : ""}
             </Text>
           </View>
           <Text style={{ fontSize: 9, color: COLORS.textSecondary }}>
@@ -203,7 +204,7 @@ export function AuditReportDocument(props: AuditReportDocumentProps) {
         {strengths.length > 0 ? (
           strengths.map((f, i) => (
             <View key={i} style={styles.findingItem} wrap={false}>
-              <Text style={styles.findingTitle}>{f.title}</Text>
+              <Text style={styles.findingTitle}>{capitalizeFirst(f.title)}</Text>
               <Text style={styles.findingDesc}>{f.description}</Text>
             </View>
           ))
@@ -217,7 +218,7 @@ export function AuditReportDocument(props: AuditReportDocumentProps) {
         {weaknesses.length > 0 ? (
           weaknesses.map((f, i) => (
             <View key={i} style={styles.findingItem} wrap={false}>
-              <Text style={styles.findingTitle}>{f.title}</Text>
+              <Text style={styles.findingTitle}>{capitalizeFirst(f.title)}</Text>
               <Text style={styles.findingDesc}>{f.description}</Text>
             </View>
           ))
@@ -238,7 +239,7 @@ export function AuditReportDocument(props: AuditReportDocumentProps) {
                   const itemView = (
                     <View key={i} style={styles.findingItem} wrap={false}>
                       {i === 0 ? <Text style={h2Style}>{section.label}</Text> : null}
-                      <Text style={styles.findingTitle}>{item.title}</Text>
+                      <Text style={styles.findingTitle}>{capitalizeFirst(item.title)}</Text>
                       {item.whyItMatters ? <Text style={styles.findingDesc}>{item.whyItMatters}</Text> : null}
                       {item.actionSteps.map((step, j) => (
                         <Text key={j} style={styles.planStep}>

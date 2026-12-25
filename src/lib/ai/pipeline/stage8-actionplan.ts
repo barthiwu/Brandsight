@@ -10,6 +10,8 @@ export async function runActionPlanStage(rankedRecommendations: RecommendationIt
 
   const instructions = `${BASE_SYSTEM_RULES}
 
+Voice: write to the business owner directly. Use "you" and "your business" (or the brand name), never "the owner" or "the business owner". Keep the tone calm and constructive.
+
 Task: Using the recommendations below (already ranked by priority, highest first), build a 30-day action plan. Put the 1-3 absolute highest-leverage, most urgent items in "fixFirst". Distribute the rest sensibly across week1-week4, front-loading easier/higher-impact work and leaving harder or lower-priority work for later weeks. Not every week needs entries if there isn't enough material — never invent recommendations that weren't given to you, and never split one recommendation into two plan items or list the same job twice under different titles. Each plan item needs a short title, why it matters, concrete action steps, and an honest impact/difficulty estimate.`;
 
   return callStructuredStage({

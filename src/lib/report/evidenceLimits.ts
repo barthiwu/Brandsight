@@ -29,8 +29,10 @@ function tidy(content: string): string {
   // "Public profile of <who> on <Platform> @handle could not be read: ..." -> one short line.
   const profile = oneLine.match(/^Public profile of (.+?) on ([A-Za-z]+(?: @[\w.-]+)?) could not be read/);
   if (profile) {
-    const who = profile[1] === "the business" ? "Your" : `${profile[1].replace(/^competitor /, "Competitor ")}'s`;
-    return `${who} ${profile[2]} profile could not be read directly: the platform blocks automated visitors. Upload screenshots of it to include it.`;
+    const tail = "could not be read directly: the platform blocks automated visitors. Upload screenshots of it to include it.";
+    if (profile[1] === "the business") return `Your ${profile[2]} profile ${tail}`;
+    const competitor = profile[1].replace(/^competitor\s+/i, "").replace(/^["\u201c]|["\u201d]$/g, "");
+    return `The ${profile[2]} profile of competitor ${competitor} ${tail}`;
   }
   if (oneLine.length <= MAX_LENGTH) return oneLine;
   // Cut at a sentence boundary so the actionable part is never sliced mid-word.

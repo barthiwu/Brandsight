@@ -7,6 +7,7 @@ import { ScoreCard, ScoreCallout, type ScoreCardRow } from "@/components/audit/S
 import { ALL_DIMENSION_KEYS, DIMENSION_LABELS, getScoreBand } from "@/lib/scoring/dimensions";
 import type { ActionPlanSectionView } from "@/lib/report/actionPlan";
 import type { ConfidenceLevel, DimensionKey } from "@/types/database";
+import { capitalizeFirst } from "@/lib/report/text";
 
 // Building blocks for the results screens (overview, full report, dimension
 // pages, and the public shared report), so they all look like the score card
@@ -200,7 +201,7 @@ export function FindingsPanel({
                   <Icon name={tone === "success" ? "check" : "alert"} className="h-4 w-4" />
                 </span>
                 <div className="min-w-0">
-                  <p className="font-medium text-(--color-text)">{f.title}</p>
+                  <p className="font-medium text-(--color-text)">{capitalizeFirst(f.title)}</p>
                   <p className="mt-0.5 text-sm leading-relaxed text-(--color-text-secondary)">{f.description}</p>
                   {f.meta && <p className="mt-1 text-xs text-(--color-text-secondary)">{f.meta}</p>}
                 </div>
