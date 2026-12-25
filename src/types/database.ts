@@ -54,6 +54,11 @@ export interface Database {
           business_model: string | null;
           primary_product_service: string | null;
           years_operating: number | null;
+          logo_path: string | null;
+          logo_source: "upload" | "website" | "none" | null;
+          accent_color: string | null;
+          accent_manual: boolean;
+          identity_checked_at: string | null;
           created_at: string;
           updated_at: string;
         };

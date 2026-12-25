@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/Alert";
 import { ScoreBandBadge } from "@/components/ui/Badge";
 import { BrandForm } from "@/components/brand/BrandForm";
+import { BrandIdentityCard } from "@/components/brand/BrandIdentityCard";
 import { AudienceForm } from "@/components/brand/AudienceForm";
 import { MarketingForm } from "@/components/brand/MarketingForm";
 import { CompetitorsSection } from "@/components/brand/CompetitorsSection";
@@ -52,6 +53,11 @@ export default async function BrandDetailPage({ params }: BrandPageProps) {
 
   const latestCompleted = audits?.find((a) => a.status === "completed" && a.overall_score != null);
 
+  // The logo lives in a private bucket; the owner sees it through a short-lived signed link.
+  const logoUrl = brand.logo_path
+    ? ((await supabase.storage.from("brand-assets").createSignedUrl(brand.logo_path, 3600)).data?.signedUrl ?? null)
+    : null;
+
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -83,6 +89,21 @@ export default async function BrandDetailPage({ params }: BrandPageProps) {
         </CardHeader>
         <CardBody>
           <BrandForm action={updateBrandAction.bind(null, brandId)} brand={brand} />
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Logo and report colour</CardTitle>
+        </CardHeader>
+        <CardBody>
+          <BrandIdentityCard
+            brandId={brandId}
+            logoUrl={logoUrl}
+            logoSource={brand.logo_source}
+            accentColor={brand.accent_color}
+            accentManual={brand.accent_manual}
+          />
         </CardBody>
       </Card>
 

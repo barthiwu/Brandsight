@@ -39,7 +39,12 @@ async function requireOwnedBrand(supabase: Awaited<ReturnType<typeof createClien
   } = await supabase.auth.getUser();
   if (!user) return { user: null, brand: null };
 
-  const { data: brand } = await supabase.from("brands").select("id").eq("id", brandId).eq("owner_id", user.id).maybeSingle();
+  const { data: brand } = await supabase
+    .from("brands")
+    .select("id, website_url, logo_path, logo_source")
+    .eq("id", brandId)
+    .eq("owner_id", user.id)
+    .maybeSingle();
   return { user, brand };
 }
 
@@ -90,8 +95,22 @@ export async function updateBrandAction(brandId: string, _prev: ActionState, for
   if (!user) redirect("/login");
   if (!brand) return { error: "Brand not found." };
 
-  const { error } = await supabase.from("brands").update(normalizeBrand(parsed.data)).eq("id", brandId);
+  const fields = normalizeBrand(parsed.data);
+  // A different website means any logo found on the old one no longer
+  // applies: check the new site on the next audit.
+  const websiteChanged = (brand.website_url ?? null) !== fields.website_url;
+  const { error } = await supabase
+    .from("brands")
+    .update(websiteChanged ? { ...fields, identity_checked_at: null } : fields)
+    .eq("id", brandId);
   if (error) return { error: "Could not update brand." };
+
+  // A logo that was found on the previous website is dropped with it. A
+  // logo the owner uploaded themselves is never touched here.
+  if (websiteChanged && brand.logo_source === "website") {
+    if (brand.logo_path) await supabase.storage.from(STORAGE_BUCKET).remove([brand.logo_path]);
+    await supabase.from("brands").update({ logo_path: null, logo_source: null }).eq("id", brandId).eq("logo_source", "website");
+  }
 
   revalidatePath(`/brands/${brandId}`);
   return { success: "Brand updated." };
@@ -122,6 +141,9 @@ export async function deleteBrandAction(brandId: string) {
       await supabase.storage.from(STORAGE_BUCKET).remove(assets.map((a) => a.storage_path));
     }
   }
+
+  // The brand's logo file (see lib/brand) is not an audit asset, so remove it separately.
+  if (brand.logo_path) await supabase.storage.from(STORAGE_BUCKET).remove([brand.logo_path]);
 
   await supabase.from("brands").delete().eq("id", brandId);
   revalidatePath("/brands");

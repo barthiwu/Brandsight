@@ -12,6 +12,7 @@ import { rankByPriority } from "@/lib/scoring/priority";
 import { normalizeActionPlan } from "@/lib/report/actionPlan";
 import { describeCoverage, summarizeEvidenceLimits } from "@/lib/report/evidenceLimits";
 import { EvidenceLimitsCard } from "@/components/audit/EvidenceLimitsCard";
+import { buildPalette } from "@/lib/brand/color";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,7 @@ export default async function ReportPage({ params }: ReportPageProps) {
 
   const [{ data: audit }, { data: dimensions }, { data: findings }, { data: recommendations }, { data: share }, { data: evidence }, { data: existingLead }, { data: profile }, { data: planRow }] =
     await Promise.all([
-      supabase.from("audits").select("*, brands(name, industry, website_url)").eq("id", auditId).maybeSingle(),
+      supabase.from("audits").select("*, brands(name, industry, website_url, logo_path, accent_color)").eq("id", auditId).maybeSingle(),
       supabase.from("audit_dimensions").select("*").eq("audit_id", auditId),
       supabase.from("audit_findings").select("*").eq("audit_id", auditId),
       supabase.from("audit_recommendations").select("*").eq("audit_id", auditId),
@@ -42,7 +43,14 @@ export default async function ReportPage({ params }: ReportPageProps) {
 
   if (!audit || audit.status !== "completed") notFound();
 
-  const brand = (audit as unknown as { brands: { name: string; industry: string | null; website_url: string | null } | null }).brands;
+  const brand = (audit as unknown as {
+    brands: { name: string; industry: string | null; website_url: string | null; logo_path: string | null; accent_color: string | null } | null;
+  }).brands;
+  // The company's own logo and colour, the same ones the PDF uses.
+  const palette = buildPalette(brand?.accent_color);
+  const logoUrl = brand?.logo_path
+    ? ((await supabase.storage.from("brand-assets").createSignedUrl(brand.logo_path, 3600)).data?.signedUrl ?? null)
+    : null;
   const dimensionByKey = new Map((dimensions ?? []).map((d) => [d.dimension_key, d]));
   const rankedRecommendations = rankByPriority(recommendations ?? []);
   // Evidence traceability (hardening pass Known Issue #2) — see the
@@ -53,13 +61,24 @@ export default async function ReportPage({ params }: ReportPageProps) {
 
   return (
     <div className="flex flex-col gap-8">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-(--color-text-secondary)">Marketing Audit Report</p>
-          <h1 className="text-2xl font-semibold text-(--color-text)">{brand?.name}</h1>
-          <p className="text-sm text-(--color-text-secondary)">
-            {brand?.industry} {audit.completed_at ? `· ${new Date(audit.completed_at).toLocaleDateString()}` : ""}
-          </p>
+      <div
+        className="flex flex-col gap-4 border-t-4 pt-5 sm:flex-row sm:items-center sm:justify-between"
+        style={{ borderTopColor: palette.fill }}
+      >
+        <div className="flex items-center gap-4">
+          {logoUrl && (
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-(--color-border) bg-white p-1.5">
+              {/* eslint-disable-next-line @next/next/no-img-element -- a short-lived signed storage link, not a static asset */}
+              <img src={logoUrl} alt={`${brand?.name ?? "Company"} logo`} className="max-h-full max-w-full object-contain" />
+            </div>
+          )}
+          <div>
+            <p className="text-xs font-medium uppercase tracking-wide text-(--color-text-secondary)">Marketing Audit Report</p>
+            <h1 className="text-2xl font-semibold text-(--color-text)">{brand?.name}</h1>
+            <p className="text-sm text-(--color-text-secondary)">
+              {brand?.industry} {audit.completed_at ? `· ${new Date(audit.completed_at).toLocaleDateString()}` : ""}
+            </p>
+          </div>
         </div>
         <a href={`/api/audits/${auditId}/pdf`}>
           <Button variant="secondary">Download PDF</Button>

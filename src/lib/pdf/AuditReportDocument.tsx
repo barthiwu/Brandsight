@@ -1,10 +1,14 @@
 import "server-only";
-import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
+/* eslint-disable jsx-a11y/alt-text -- the Image here is @react-pdf/renderer's PDF image, not an HTML <img>; PDFs have no alt attribute. */
+import { Document, Image, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
 import { DIMENSION_LABELS, ALL_DIMENSION_KEYS, getScoreBand } from "@/lib/scoring/dimensions";
 import type { ConfidenceLevel, DimensionKey } from "@/types/database";
 import { normalizeActionPlan } from "@/lib/report/actionPlan";
 import { describeCoverage } from "@/lib/report/evidenceLimits";
 import { attentionFindings } from "@/lib/report/findingsView";
+import { buildPalette, type BrandPalette } from "@/lib/brand/color";
+import { brandInitials, fitInside, type LogoImage } from "@/lib/pdf/logoLayout";
+import { LEGAL } from "@/lib/legal/config";
 
 // Brand colors from spec §8, expressed as static hex (react-pdf has no
 // CSS custom property support).
@@ -20,10 +24,7 @@ const COLORS = {
 
 const styles = StyleSheet.create({
   page: { padding: 40, fontSize: 10, fontFamily: "Helvetica", color: COLORS.text },
-  coverPage: { padding: 60, backgroundColor: COLORS.navy, color: "#ffffff", justifyContent: "center" },
-  coverTitle: { fontSize: 32, fontWeight: 700, marginBottom: 12 },
-  coverSubtitle: { fontSize: 14, color: "#CBD5E1", marginBottom: 40 },
-  coverMeta: { fontSize: 11, color: "#94A3B8" },
+  coverPage: { padding: 0, backgroundColor: "#ffffff", fontFamily: "Helvetica", color: COLORS.text },
   header: { flexDirection: "row", justifyContent: "space-between", marginBottom: 16, paddingBottom: 8, borderBottom: `1px solid ${COLORS.border}` },
   headerBrand: { fontSize: 10, fontWeight: 700, color: COLORS.navy },
   footer: { position: "absolute", bottom: 24, left: 40, right: 40, flexDirection: "row", justifyContent: "space-between", fontSize: 8, color: COLORS.textSecondary },
@@ -76,13 +77,21 @@ export interface AuditReportDocumentProps {
   actionPlan30Day: unknown;
   /** Plain sentences about evidence that could not be obtained (see summarizeEvidenceLimits). */
   evidenceLimits?: string[];
+  /** The audited company's accent colour (#RRGGBB). Missing or invalid gives BrandSight blue. */
+  accentColor?: string | null;
+  /** The audited company's logo, already normalised to PNG. Missing gives a stand-in initials mark. */
+  logo?: LogoImage | null;
 }
 
-function Header() {
+function Header({ brandName, palette, logo }: { brandName: string; palette: BrandPalette; logo: LogoImage | null }) {
+  const size = logo ? fitInside(logo.width, logo.height, 60, 18) : null;
   return (
-    <View style={styles.header} fixed>
-      <Text style={styles.headerBrand}>BrandSight</Text>
-      <Text style={{ fontSize: 8, color: COLORS.textSecondary }}>Confidential marketing audit</Text>
+    <View style={[styles.header, { borderBottom: `1.5px solid ${palette.fill}` }]} fixed>
+      <View style={{ flexDirection: "row", alignItems: "center" }}>
+        {logo && size ? <Image src={{ data: logo.data, format: "png" }} style={{ width: size.width, height: size.height, marginRight: 8 }} /> : null}
+        <Text style={[styles.headerBrand, { color: palette.text }]}>{brandName}</Text>
+      </View>
+      <Text style={{ fontSize: 8, color: COLORS.textSecondary }}>Marketing audit report</Text>
     </View>
   );
 }
@@ -90,8 +99,21 @@ function Header() {
 function Footer() {
   return (
     <View style={styles.footer} fixed>
-      <Text>BrandSight — See Your Brand Clearly</Text>
+      <Text>Prepared with BrandSight, a free tool from {LEGAL.operator}</Text>
       <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
+    </View>
+  );
+}
+
+function CoverMark({ brandName, palette, logo }: { brandName: string; palette: BrandPalette; logo: LogoImage | null }) {
+  if (logo) {
+    const size = fitInside(logo.width, logo.height, 200, 96);
+    return <Image src={{ data: logo.data, format: "png" }} style={{ width: size.width, height: size.height }} />;
+  }
+  // No logo available: a tile with the company's initials in its colour.
+  return (
+    <View style={{ width: 84, height: 84, borderRadius: 14, backgroundColor: palette.fill, alignItems: "center", justifyContent: "center" }}>
+      <Text style={{ fontSize: 32, fontWeight: 700, color: palette.onFill }}>{brandInitials(brandName)}</Text>
     </View>
   );
 }
@@ -109,7 +131,13 @@ export function AuditReportDocument(props: AuditReportDocumentProps) {
     recommendations,
     actionPlan30Day,
     evidenceLimits = [],
+    accentColor = null,
+    logo = null,
   } = props;
+
+  const palette = buildPalette(accentColor);
+  const h1Style = [styles.h1, { color: palette.text, borderLeft: `3px solid ${palette.fill}`, paddingLeft: 8 }];
+  const h2Style = [styles.h2, { color: palette.text }];
 
   const strengths = findings.filter((f) => f.type === "strength").slice(0, 5);
   const weaknesses = attentionFindings(findings, 5);
@@ -119,29 +147,42 @@ export function AuditReportDocument(props: AuditReportDocumentProps) {
 
   return (
     <Document title={`BrandSight Audit — ${brandName}`} author="BrandSight">
-      {/* Cover */}
+      {/* Cover: the audited company's own name, logo and colour. BrandSight is credited small at the foot. */}
       <Page size="A4" style={styles.coverPage}>
-        <Text style={styles.coverTitle}>BrandSight</Text>
-        <Text style={styles.coverSubtitle}>Marketing Audit Report</Text>
-        <Text style={{ fontSize: 20, marginBottom: 8 }}>{brandName}</Text>
-        <Text style={styles.coverMeta}>{auditType === "deep" ? "Deep Audit" : "Quick Audit"}</Text>
-        <Text style={styles.coverMeta}>{completedAt ? new Date(completedAt).toLocaleDateString() : ""}</Text>
+        <View style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 28, backgroundColor: palette.fill }} />
+        <View style={{ flex: 1, paddingLeft: 92, paddingRight: 56, paddingTop: 84, paddingBottom: 56, justifyContent: "space-between" }}>
+          <View>
+            <Text style={{ fontSize: 10, letterSpacing: 2, color: palette.text, textTransform: "uppercase", marginBottom: 60 }}>
+              Marketing Audit Report
+            </Text>
+            <CoverMark brandName={brandName} palette={palette} logo={logo} />
+            <Text style={{ fontSize: 34, fontWeight: 700, color: COLORS.navy, marginTop: 38, lineHeight: 1.15 }}>{brandName}</Text>
+            <View style={{ width: 64, height: 4, backgroundColor: palette.fill, marginTop: 20, marginBottom: 20 }} />
+            <Text style={{ fontSize: 13, color: COLORS.textSecondary }}>
+              {auditType === "deep" ? "Deep Audit" : "Quick Audit"}
+              {completedAt ? `  ·  ${new Date(completedAt).toLocaleDateString()}` : ""}
+            </Text>
+          </View>
+          <Text style={{ fontSize: 9, color: COLORS.textSecondary }}>
+            Prepared with BrandSight, a free tool from {LEGAL.operator}. Confidential.
+          </Text>
+        </View>
       </Page>
 
       {/* One flowing body: no forced page breaks, so nothing is left two-thirds empty. */}
       <Page size="A4" style={styles.page}>
-        <Header />
-        <Text style={[styles.h1, { marginTop: 0 }]}>Executive Summary</Text>
+        <Header brandName={brandName} palette={palette} logo={logo} />
+        <Text style={[...h1Style, { marginTop: 0 }]}>Executive Summary</Text>
         {executiveSummary && <Text style={styles.paragraph}>{executiveSummary}</Text>}
 
         <View style={styles.scoreBlock} wrap={false}>
           <Text style={styles.scoreNumber}>{overallScore ?? "—"}/100</Text>
-          <Text style={styles.scoreBand}>{overallScore != null ? getScoreBand(overallScore) : "Not fully scorable"}</Text>
+          <Text style={[styles.scoreBand, { color: palette.text }]}>{overallScore != null ? getScoreBand(overallScore) : "Not fully scorable"}</Text>
           {coverage && <Text style={{ fontSize: 9, color: COLORS.textSecondary, marginTop: 4 }}>{coverage.line}</Text>}
           {overallConfidence && <Text style={{ fontSize: 9, color: COLORS.textSecondary, marginTop: 2 }}>Confidence: {overallConfidence}</Text>}
         </View>
 
-        <Text style={styles.h2}>Dimension Scores</Text>
+        <Text style={h2Style}>Dimension Scores</Text>
         {ALL_DIMENSION_KEYS.map((key) => {
           const d = dimensionByKey.get(key);
           return (
@@ -156,7 +197,7 @@ export function AuditReportDocument(props: AuditReportDocumentProps) {
           );
         })}
 
-        <Text style={styles.h1} minPresenceAhead={80}>
+        <Text style={h1Style} minPresenceAhead={80}>
           What&apos;s Working
         </Text>
         {strengths.length > 0 ? (
@@ -170,7 +211,7 @@ export function AuditReportDocument(props: AuditReportDocumentProps) {
           <Text style={styles.paragraph}>No clear strengths identified from the evidence available.</Text>
         )}
 
-        <Text style={styles.h1} minPresenceAhead={80}>
+        <Text style={h1Style} minPresenceAhead={80}>
           What Needs Attention
         </Text>
         {weaknesses.length > 0 ? (
@@ -188,7 +229,7 @@ export function AuditReportDocument(props: AuditReportDocumentProps) {
             the steps, and when to do it, so there is no separate recommendations list. */}
         {planSections.length > 0 ? (
           <>
-            <Text style={styles.h1} minPresenceAhead={100}>
+            <Text style={h1Style} minPresenceAhead={100}>
               Action Plan
             </Text>
             {planSections.map((section) => (
@@ -196,7 +237,7 @@ export function AuditReportDocument(props: AuditReportDocumentProps) {
                 {section.items.map((item, i) => {
                   const itemView = (
                     <View key={i} style={styles.findingItem} wrap={false}>
-                      {i === 0 ? <Text style={styles.h2}>{section.label}</Text> : null}
+                      {i === 0 ? <Text style={h2Style}>{section.label}</Text> : null}
                       <Text style={styles.findingTitle}>{item.title}</Text>
                       {item.whyItMatters ? <Text style={styles.findingDesc}>{item.whyItMatters}</Text> : null}
                       {item.actionSteps.map((step, j) => (
@@ -220,7 +261,7 @@ export function AuditReportDocument(props: AuditReportDocumentProps) {
           </>
         ) : recommendations.length > 0 ? (
           <>
-            <Text style={styles.h1} minPresenceAhead={100}>
+            <Text style={h1Style} minPresenceAhead={100}>
               Recommendations
             </Text>
             {recommendations.slice(0, 8).map((r, i) => (
@@ -237,7 +278,7 @@ export function AuditReportDocument(props: AuditReportDocumentProps) {
 
         {(evidenceLimits.length > 0 || (coverage && coverage.unscored.length > 0)) && (
           <>
-            <Text style={styles.h1} minPresenceAhead={100}>
+            <Text style={h1Style} minPresenceAhead={100}>
               What This Audit Could Not See
             </Text>
             <Text style={styles.paragraph}>

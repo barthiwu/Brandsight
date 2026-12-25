@@ -4,6 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { AuditReportDocument } from "@/lib/pdf/AuditReportDocument";
 import { reportContentDisposition } from "@/lib/pdf/reportFilename";
 import { summarizeEvidenceLimits } from "@/lib/report/evidenceLimits";
+import { downloadLogo } from "@/lib/brand/identityStore";
+import { pngSize, type LogoImage } from "@/lib/pdf/logoLayout";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +23,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
   if (!user) return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
 
   const [{ data: audit }, { data: dimensions }, { data: findings }, { data: recommendations }, { data: plan }, { data: evidence }] = await Promise.all([
-    supabase.from("audits").select("*, brands(name)").eq("id", auditId).maybeSingle(),
+    supabase.from("audits").select("*, brands(name, logo_path, accent_color)").eq("id", auditId).maybeSingle(),
     supabase.from("audit_dimensions").select("dimension_key, score, confidence, summary").eq("audit_id", auditId),
     supabase.from("audit_findings").select("dimension_key, type, title, description").eq("audit_id", auditId),
     supabase.from("audit_recommendations").select("title, description, why_it_matters, action_steps").eq("audit_id", auditId).order("priority_score", { ascending: false }),
@@ -33,7 +35,15 @@ export async function GET(_request: Request, { params }: RouteParams) {
     return NextResponse.json({ error: "Report not available." }, { status: 404 });
   }
 
-  const brandName = (audit as unknown as { brands: { name: string } | null }).brands?.name ?? "Your Business";
+  const brandRow = (audit as unknown as { brands: { name: string; logo_path: string | null; accent_color: string | null } | null }).brands;
+  const brandName = brandRow?.name ?? "Your Business";
+
+  // The company's own logo and colour personalise the report. A missing or
+  // unreadable logo just means the default cover: it never blocks the PDF.
+  let logo: LogoImage | null = null;
+  const logoBytes = await downloadLogo(supabase, brandRow?.logo_path);
+  const logoDims = logoBytes ? pngSize(logoBytes) : null;
+  if (logoBytes && logoDims) logo = { data: logoBytes, ...logoDims };
 
   const buffer = await renderToBuffer(
     AuditReportDocument({
@@ -48,6 +58,8 @@ export async function GET(_request: Request, { params }: RouteParams) {
       recommendations: recommendations ?? [],
       actionPlan30Day: plan?.plan_30_day ?? null,
       evidenceLimits: summarizeEvidenceLimits(evidence ?? [], 8, audit.audit_type),
+      accentColor: brandRow?.accent_color ?? null,
+      logo,
     })
   );
 

@@ -9,6 +9,7 @@ import { touchProcessingHeartbeat } from "@/lib/audits/staleSweep";
 import { dedupeFindings } from "./dedupeFindings";
 import { toEvidenceInsertRow } from "./evidenceRows";
 import { gatherAuditContext, buildEvidenceRows } from "./context";
+import { resolveBrandIdentity } from "@/lib/brand/identityStore";
 import { labelEvidenceRows, resolveEvidenceRefs } from "./evidenceLinking";
 import { analyzeAuditAssets } from "./assetPipeline";
 import { gatherCompetitorEvidence } from "./competitorPipeline";
@@ -67,6 +68,11 @@ export async function runAuditPipeline(auditId: string): Promise<void> {
 
     // --- Gather + Stage 1 (Normalize) + Stage 2 (Evidence, deterministic) ---
     const ctx = await gatherAuditContext(auditId);
+    // Looks for the brand's logo and colour on its own website while the
+    // audit runs (they brand the PDF). Best-effort and never throws, so it
+    // can only add something; it is awaited just before the audit is marked
+    // completed so a finished audit always has whatever was found.
+    const identityTask = resolveBrandIdentity(ctx.brand.id);
     const normalized = await runNormalizeStage(ctx);
     await beat();
 
@@ -339,6 +345,8 @@ export async function runAuditPipeline(auditId: string): Promise<void> {
         console.warn(`[pipeline] audit ${auditId}: dimension "${key}" missing from AI output, excluded from overall score.`);
       }
     }
+
+    await identityTask;
 
     await supabase
       .from("audits")

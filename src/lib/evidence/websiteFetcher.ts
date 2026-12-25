@@ -193,7 +193,7 @@ export async function fetchWebsiteEvidence(rawUrl: string): Promise<WebsiteFetch
  * that hop's own validated address, since a redirect can move to a
  * completely different host.
  */
-function pinnedDispatcher(resolvedIp: string): Agent {
+export function pinnedDispatcher(resolvedIp: string): Agent {
   const family = net.isIP(resolvedIp);
   return new Agent({
     connect: {
