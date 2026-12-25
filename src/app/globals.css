@@ -100,3 +100,25 @@ body {
   outline: 2px solid var(--color-blue);
   outline-offset: 2px;
 }
+
+/* Landing-page sample card: bars fill in once on load. Skipped entirely
+   when the visitor has asked for reduced motion. */
+@keyframes bs-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.bs-bar {
+  transform-origin: left center;
+  animation: bs-grow 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bs-bar {
+    animation: none;
+  }
+}

@@ -6,7 +6,7 @@ const linkClass = "hover:text-(--color-text)";
 /** The one footer used on the landing, how-it-works, Terms and Privacy pages. */
 export function SiteFooter() {
   return (
-    <footer className="border-t border-(--color-border) bg-(--color-surface) py-8">
+    <footer className="border-t border-(--color-border) bg-(--color-surface) pb-24 pt-8 sm:py-8">
       <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 text-xs text-(--color-text-secondary) sm:flex-row sm:px-6">
         <span>
           © {new Date().getFullYear()} BrandSight. A free tool from {LEGAL.operator}.
