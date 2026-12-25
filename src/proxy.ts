@@ -55,6 +55,12 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // Someone who is already signed in has no use for the log in or sign up
+  // pages (a bookmarked or back-button visit): send them to the dashboard.
+  if (user && (request.nextUrl.pathname === "/login" || request.nextUrl.pathname === "/signup")) {
+    return NextResponse.redirect(new URL("/dashboard", publicBase));
+  }
+
   return response;
 }
 

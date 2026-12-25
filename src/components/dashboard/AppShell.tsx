@@ -29,14 +29,12 @@ export function AppShell({
       </a>
       <aside className="flex shrink-0 flex-col border-b border-(--color-border) bg-(--color-surface) lg:w-64 lg:border-b-0 lg:border-r">
         <div className="flex items-center justify-between px-5 py-4 lg:block">
-          {/* Every other instance of this wordmark across the app links to
-              "/" (the marketing homepage) — this was the one exception,
-              linking to "/dashboard" instead, which is why clicking the
-              logo while logged in didn't behave like clicking it anywhere
-              else in the app (and looked like nothing happened at all when
-              you were already on /dashboard). Matched to the rest for
-              consistency. */}
-          <Link href="/" className="inline-flex items-center gap-2.5 text-[1.63rem] font-bold tracking-tight text-(--color-logo)">
+          {/* Inside the app the logo is "home" = the dashboard. It used to
+              point at "/" (the public marketing page), which has no way to
+              know you are signed in, so it looked like you had been logged
+              out. It stays a real link, so right-click / middle-click /
+              Cmd-click can open it in a new tab. */}
+          <Link href="/dashboard" className="inline-flex items-center gap-2.5 text-[1.63rem] font-bold tracking-tight text-(--color-logo)">
             <BrandMark className="h-8 w-8" />
             BrandSight
           </Link>

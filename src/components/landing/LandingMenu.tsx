@@ -14,7 +14,7 @@ const LINKS = [
  * header shows the links inline). A button opens a full-width panel under the
  * sticky header; it closes on a link tap, on Escape, and on a tap outside it.
  */
-export function LandingMenu() {
+export function LandingMenu({ signedIn = false }: { signedIn?: boolean }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -81,11 +81,11 @@ export function LandingMenu() {
             ))}
             <li>
               <Link
-                href="/login"
+                href={signedIn ? "/dashboard" : "/login"}
                 onClick={() => setOpen(false)}
                 className="block rounded-lg px-3 py-3 text-base font-medium text-(--color-text) hover:bg-(--color-bg)"
               >
-                Log in
+                {signedIn ? "Go to dashboard" : "Log in"}
               </Link>
             </li>
           </ul>

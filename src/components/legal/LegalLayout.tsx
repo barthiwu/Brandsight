@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Button } from "@/components/ui/Button";
+import { HeaderCta } from "@/components/ui/HeaderCta";
 import { LEGAL } from "@/lib/legal/config";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { SiteFooter } from "@/components/ui/SiteFooter";
@@ -14,9 +14,7 @@ export function LegalLayout({ title, intro, children }: { title: string; intro: 
             <BrandMark className="h-8 w-8" />
             BrandSight
           </Link>
-          <Link href="/signup">
-            <Button size="sm">Start a Free Audit</Button>
-          </Link>
+          <HeaderCta />
         </div>
       </header>
 

@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { SiteFooter } from "@/components/ui/SiteFooter";
+import { HeaderCta } from "@/components/ui/HeaderCta";
+import { isSignedIn } from "@/lib/auth/session";
 
 export const metadata = { title: "How it works" };
 
@@ -24,7 +26,8 @@ const STEPS = [
   },
 ];
 
-export default function HowItWorksPage() {
+export default async function HowItWorksPage() {
+  const signedIn = await isSignedIn();
   return (
     <div className="min-h-screen bg-(--color-bg)">
       <header className="border-b border-(--color-border) bg-(--color-surface)">
@@ -33,9 +36,7 @@ export default function HowItWorksPage() {
             <BrandMark className="h-8 w-8" />
             BrandSight
           </Link>
-          <Link href="/signup">
-            <Button size="sm">Start a Free Audit</Button>
-          </Link>
+          <HeaderCta />
         </div>
       </header>
 
@@ -74,8 +75,8 @@ export default function HowItWorksPage() {
         </div>
 
         <div className="mt-12 text-center">
-          <Link href="/signup">
-            <Button size="lg">Start a Free Audit</Button>
+          <Link href={signedIn ? "/dashboard" : "/signup"}>
+            <Button size="lg">{signedIn ? "Go to your dashboard" : "Start a Free Audit"}</Button>
           </Link>
         </div>
       </main>

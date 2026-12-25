@@ -5,6 +5,7 @@ import { DIMENSION_LABELS, ALL_DIMENSION_KEYS } from "@/lib/scoring/dimensions";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { SiteFooter } from "@/components/ui/SiteFooter";
 import { LandingMenu } from "@/components/landing/LandingMenu";
+import { isSignedIn } from "@/lib/auth/session";
 
 // Content width: 72rem on laptops, 80rem on large desktops.
 const WIDE = "mx-auto max-w-6xl xl:max-w-7xl";
@@ -208,7 +209,12 @@ function SampleReportCard() {
   );
 }
 
-export default function LandingPage() {
+export default async function LandingPage() {
+  // Signed-in visitors see "Go to dashboard" instead of Log in / Sign up.
+  const signedIn = await isSignedIn();
+  const primaryHref = signedIn ? "/dashboard" : "/signup";
+  const primaryLabel = signedIn ? "Go to your dashboard" : "Start a Free Audit";
+
   return (
     <div data-landing className="flex min-h-screen flex-col bg-(--color-bg)">
       <a
@@ -242,19 +248,27 @@ export default function LandingPage() {
                 </a>
               ))}
             </div>
-            <Link
-              href="/login"
-              className="hidden whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium text-(--color-text-secondary) hover:text-(--color-text) sm:block"
-            >
-              Log in
-            </Link>
-            <Link href="/signup">
+            {!signedIn && (
+              <Link
+                href="/login"
+                className="hidden whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium text-(--color-text-secondary) hover:text-(--color-text) sm:block"
+              >
+                Log in
+              </Link>
+            )}
+            <Link href={primaryHref}>
               <Button size="sm" className="whitespace-nowrap">
-                <span className="sm:hidden">Free audit</span>
-                <span className="hidden sm:inline">Start free audit</span>
+                {signedIn ? (
+                  "Dashboard"
+                ) : (
+                  <>
+                    <span className="sm:hidden">Free audit</span>
+                    <span className="hidden sm:inline">Start free audit</span>
+                  </>
+                )}
               </Button>
             </Link>
-            <LandingMenu />
+            <LandingMenu signedIn={signedIn} />
           </nav>
         </div>
       </header>
@@ -284,9 +298,9 @@ export default function LandingPage() {
                   audit for small and growing businesses, backed by evidence, not guesswork.
                 </p>
                 <div className="mt-7 flex flex-col items-stretch gap-3 sm:flex-row sm:justify-center lg:justify-start">
-                  <Link href="/signup" className="block sm:inline-block">
+                  <Link href={primaryHref} className="block sm:inline-block">
                     <Button size="lg" className="w-full">
-                      Start a Free Audit
+                      {primaryLabel}
                     </Button>
                   </Link>
                   <Link href="#how-it-works" className="block sm:inline-block">
@@ -426,9 +440,9 @@ export default function LandingPage() {
           <div className="relative mx-auto max-w-2xl px-4 sm:px-6">
             <h2 className="text-2xl font-bold sm:text-3xl">Ready to see your brand clearly?</h2>
             <p className="mt-3 text-sm text-slate-300 sm:text-base">Create a free account and run your first audit in minutes.</p>
-            <Link href="/signup" className="mt-7 block sm:inline-block">
+            <Link href={primaryHref} className="mt-7 block sm:inline-block">
               <Button size="lg" className="w-full sm:w-auto">
-                Start a Free Audit
+                {primaryLabel}
               </Button>
             </Link>
           </div>
