@@ -168,6 +168,9 @@ export interface Database {
           ai_output_tokens: number | null;
           ai_estimated_cost_usd: number | null;
           admitted_over_capacity: boolean;
+          // Migration 0012 — "self" (a business auditing itself) or "prospect"
+          // (an admin's outside-in review from public information).
+          audit_source: "self" | "prospect";
           created_at: string;
           updated_at: string;
         };

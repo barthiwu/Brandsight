@@ -8,6 +8,9 @@ import { buildAssetType } from "@/lib/assets/assetKinds";
 export const SOCIAL_CAPTURE_GUIDE =
   "The AI reads everything visible: bio, every word on the page, the posts in the grid one by one, buttons and links, and any follower or like counts. Good captures: the top of the profile (photo, bio, link, follower numbers), the post grid scrolled to about 12 posts, and one of your best posts with likes and comments showing.";
 
+/** The same guide, worded for someone capturing a prospect's public profile rather than their own. */
+export const PROSPECT_SOCIAL_CAPTURE_GUIDE = SOCIAL_CAPTURE_GUIDE.replace("one of your best posts", "one of their best posts");
+
 /**
  * The screenshots for ONE account (a competitor, or one of the business's
  * own listed social accounts): how many there are, a picker, and the list

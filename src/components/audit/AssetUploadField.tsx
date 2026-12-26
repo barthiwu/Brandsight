@@ -111,7 +111,7 @@ function VideoList({ assets, busy, onRemove }: { assets: UploadedAsset[]; busy: 
  * of social accounts live on each account's own card (Competitors step and
  * the social accounts list below), all sharing the same `uploader`.
  */
-export function AssetUploadField({ uploader }: { uploader: AuditAssetsApi }) {
+export function AssetUploadField({ uploader, prospect = false }: { uploader: AuditAssetsApi; /** An outside-in review: the material belongs to the prospect, not the person filling this in. */ prospect?: boolean }) {
   const { assets, busy, error, disabled, videoCount } = uploader;
 
   return (
@@ -124,7 +124,7 @@ export function AssetUploadField({ uploader }: { uploader: AuditAssetsApi }) {
       </div>
       <p className="text-xs text-(--color-text-secondary)">
         The more real material you add, the more specific the audit gets. Everything here is analysed by AI and stays private
-        to your account. Screenshots of your social accounts go on each account above; competitor screenshots go on each
+        to your account. Screenshots of {prospect ? "their" : "your"} social accounts go on each account above; competitor screenshots go on each
         competitor in the Competitors step.
       </p>
 
@@ -142,7 +142,7 @@ export function AssetUploadField({ uploader }: { uploader: AuditAssetsApi }) {
 
       <Zone
         title="Graphics and posts"
-        description="Your best or most recent post designs, flyers, ads and other graphics. The AI reviews design quality, the message and hook, and overall content quality."
+        description={`${prospect ? "Their" : "Your"} best or most recent post designs, flyers, ads and other graphics${prospect ? " (screenshots you took of their public posts work well)" : ""}. The AI reviews design quality, the message and hook, and overall content quality.`}
       >
         <FilePickerButton
           label="Choose graphics"

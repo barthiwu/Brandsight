@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useActionState } from "react";
 import {
-  AUDIT_SECTIONS,
+  sectionsFor,
   questionsForSection,
   isSectionComplete,
+  type AuditSource,
   type QuestionDefinition,
 } from "@/lib/questions/config";
 import { QuestionField } from "./QuestionField";
@@ -16,7 +17,7 @@ import { CompetitorsSection } from "@/components/brand/CompetitorsSection";
 import { SocialProfilesSection } from "@/components/brand/SocialProfilesSection";
 import { AssetUploadField } from "./AssetUploadField";
 import { useAuditAssets, type UploadedAsset } from "./useAuditAssets";
-import { ScreenshotSlot, SOCIAL_CAPTURE_GUIDE } from "./ScreenshotSlot";
+import { ScreenshotSlot, SOCIAL_CAPTURE_GUIDE, PROSPECT_SOCIAL_CAPTURE_GUIDE } from "./ScreenshotSlot";
 import { MAX_SCREENSHOTS_PER_COMPETITOR, MAX_SCREENSHOTS_PER_PROFILE, buildAssetType } from "@/lib/assets/assetKinds";
 import { saveAuditResponsesAction, submitAuditForProcessingAction, type ActionState } from "@/lib/actions/audits";
 import {
@@ -38,12 +39,22 @@ const SECTION_TITLES: Record<QuestionDefinition["section"], string> = {
   digital: "Website & social",
 };
 
+// An outside-in review is answered from what the reviewer can see, so the
+// step names say that instead of "your".
+const PROSPECT_SECTION_TITLES: Record<QuestionDefinition["section"], string> = {
+  ...SECTION_TITLES,
+  business: "The business",
+  audience: "Who they target",
+  marketing: "What you can see",
+};
+
 const initialSubmitState: ActionState = {};
 
 export function OnboardingWizard({
   auditId,
   brandId,
   auditType,
+  auditSource = "self",
   initialAnswers,
   websiteUrl,
   competitors,
@@ -53,6 +64,8 @@ export function OnboardingWizard({
   auditId: string;
   brandId: string;
   auditType: "quick" | "deep";
+  /** "prospect" = an admin's outside-in review: a shorter, observation-based question set. */
+  auditSource?: AuditSource;
   initialAnswers: Record<string, unknown>;
   websiteUrl: string | null;
   competitors: Tables<"competitors">[];
@@ -85,8 +98,10 @@ export function OnboardingWizard({
     initialSubmitState
   );
 
-  const section = AUDIT_SECTIONS[stepIndex];
-  const questions = useMemo(() => questionsForSection(section), [section]);
+  const sections = sectionsFor(auditSource);
+  const titles = auditSource === "prospect" ? PROSPECT_SECTION_TITLES : SECTION_TITLES;
+  const section = sections[stepIndex];
+  const questions = questionsForSection(section, auditSource);
 
   function scheduleSave(section: QuestionDefinition["section"], key: string, value: unknown) {
     const timers = pendingTimersRef.current;
@@ -135,16 +150,16 @@ export function OnboardingWizard({
     scheduleSave(question.section, question.question_key, value);
   }
 
-  const requiredMissing = !isSectionComplete(section, answers);
-  const isLastStep = stepIndex === AUDIT_SECTIONS.length - 1;
-  const allRequiredComplete = AUDIT_SECTIONS.every((s) => isSectionComplete(s, answers));
+  const requiredMissing = !isSectionComplete(section, answers, auditSource);
+  const isLastStep = stepIndex === sections.length - 1;
+  const allRequiredComplete = sections.every((s) => isSectionComplete(s, answers, auditSource));
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
         <div className="flex items-center justify-between text-sm">
           <span className="font-medium text-(--color-text)">
-            Step {stepIndex + 1} of {AUDIT_SECTIONS.length}
+            Step {stepIndex + 1} of {sections.length}
           </span>
           <span aria-live="polite" className="text-xs text-(--color-text-secondary)">
             {saveState === "saving" && "Saving…"}
@@ -155,11 +170,11 @@ export function OnboardingWizard({
         <div className="h-1.5 overflow-hidden rounded-full bg-(--color-border)" aria-hidden="true">
           <div
             className="h-full rounded-full bg-linear-to-r from-(--color-blue) to-(--color-cyan) transition-all"
-            style={{ width: `${((stepIndex + 1) / AUDIT_SECTIONS.length) * 100}%` }}
+            style={{ width: `${((stepIndex + 1) / sections.length) * 100}%` }}
           />
         </div>
         <ol className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" aria-label="Onboarding steps">
-          {AUDIT_SECTIONS.map((s, i) => (
+          {sections.map((s, i) => (
             <li key={s} className="shrink-0">
               <button
                 type="button"
@@ -168,13 +183,13 @@ export function OnboardingWizard({
                 className={`whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-medium transition-colors ${
                   i === stepIndex
                     ? "bg-(--color-blue) text-white"
-                    : isSectionComplete(s, answers)
+                    : isSectionComplete(s, answers, auditSource)
                       ? "bg-(--color-success)/10 text-(--color-success-text)"
                       : "bg-(--color-border) text-(--color-text-secondary) hover:text-(--color-text)"
                 }`}
               >
-                {isSectionComplete(s, answers) && i !== stepIndex ? "✓ " : `${i + 1}. `}
-                {SECTION_TITLES[s]}
+                {isSectionComplete(s, answers, auditSource) && i !== stepIndex ? "✓ " : `${i + 1}. `}
+                {titles[s]}
                 {(s === "competitors" || s === "digital") && <span className="ml-1 text-[10px] opacity-75">(optional)</span>}
               </button>
             </li>
@@ -183,7 +198,7 @@ export function OnboardingWizard({
       </div>
 
       <div className="flex flex-col gap-5 rounded-2xl border border-(--color-border) bg-(--color-surface) p-5 shadow-sm sm:p-6">
-        <h2 className="text-lg font-semibold text-(--color-text)">{SECTION_TITLES[section]}</h2>
+        <h2 className="text-lg font-semibold text-(--color-text)">{titles[section]}</h2>
 
         {section === "competitors" && (
           <CompetitorsSection
@@ -238,7 +253,7 @@ export function OnboardingWizard({
                         id={p.id}
                         max={MAX_SCREENSHOTS_PER_PROFILE}
                         accountLabel={`${p.platform} ${p.handle ?? ""}`.trim()}
-                        hint={`Up to ${MAX_SCREENSHOTS_PER_PROFILE} screenshots of this account. ${SOCIAL_CAPTURE_GUIDE}`}
+                        hint={`Up to ${MAX_SCREENSHOTS_PER_PROFILE} screenshots of this account. ${auditSource === "prospect" ? PROSPECT_SOCIAL_CAPTURE_GUIDE : SOCIAL_CAPTURE_GUIDE}`}
                       />
                     )
                   : undefined
@@ -247,6 +262,17 @@ export function OnboardingWizard({
             {auditType === "deep" && (
               <>
                 <Alert tone="info">
+                  {auditSource === "prospect" ? (
+                    <>
+                      This review reads the prospect&apos;s website and tries to read the public page of every social account you list, theirs and
+                      their competitors&apos;. Instagram, Facebook and TikTok often block that for automated visitors, so the audit also looks the
+                      username up through web search, which usually gives only the bio and headline numbers. Screenshots you take of their public
+                      pages are the reliable route: add up to {MAX_SCREENSHOTS_PER_PROFILE} to each of their accounts above, up to{" "}
+                      {MAX_SCREENSHOTS_PER_COMPETITOR} to each competitor, plus graphics and videos below. Anything with no real evidence behind it
+                      is shown as N/A rather than given a made-up score.
+                    </>
+                  ) : (
+                    <>
                   Deep audits fetch and analyze your website directly and try to read the public page of every
                   social account you list, yours and your competitors&apos;. Instagram, Facebook and TikTok often block
                   that for automated visitors, so the audit also looks the username up through web search, which usually
@@ -254,8 +280,10 @@ export function OnboardingWizard({
                   {MAX_SCREENSHOTS_PER_PROFILE} to each of your accounts above, up to {MAX_SCREENSHOTS_PER_COMPETITOR} to each
                   competitor, plus graphics and videos below. Anything with no real evidence behind it is shown as N/A rather
                   than given a made-up score.
+                    </>
+                  )}
                 </Alert>
-                <AssetUploadField uploader={uploader} />
+                <AssetUploadField uploader={uploader} prospect={auditSource === "prospect"} />
               </>
             )}
           </div>

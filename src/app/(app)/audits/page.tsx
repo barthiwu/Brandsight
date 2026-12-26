@@ -14,7 +14,7 @@ export default async function AuditsPage() {
   const supabase = await createClient();
   const { data: audits } = await supabase
     .from("audits")
-    .select("id, audit_type, status, overall_score, created_at, brands(name)")
+    .select("id, audit_type, audit_source, status, overall_score, created_at, brands(name)")
     .order("created_at", { ascending: false });
 
   return (
@@ -42,6 +42,7 @@ export default async function AuditsPage() {
                     id: audit.id,
                     brandName: (audit as unknown as { brands: { name: string } | null }).brands?.name ?? "Untitled brand",
                     auditType: audit.audit_type,
+                    source: audit.audit_source,
                     status: audit.status,
                     score: audit.overall_score,
                     createdAt: audit.created_at,

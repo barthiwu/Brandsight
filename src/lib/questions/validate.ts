@@ -1,5 +1,5 @@
 import { parseAgeRange } from "./audienceFormat";
-import { AUDIT_QUESTIONS, type QuestionDefinition } from "./config";
+import { questionsFor, type AuditSource, type QuestionDefinition } from "./config";
 
 /**
  * Server-side audit-readiness validation (hardening pass §5, §27).
@@ -111,11 +111,12 @@ function validateAnswerShape(question: QuestionDefinition, value: unknown): stri
  */
 export function validateAuditReadiness(
   auditType: "quick" | "deep",
-  answers: Record<string, unknown>
+  answers: Record<string, unknown>,
+  source: AuditSource = "self"
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
 
-  for (const question of AUDIT_QUESTIONS) {
+  for (const question of questionsFor(source)) {
     // Only "business", "objectives", "audience", "marketing" questions are
     // collected through audit_responses — "competitors" and "digital" are
     // managed via the brand-scoped tables directly (see OnboardingWizard)

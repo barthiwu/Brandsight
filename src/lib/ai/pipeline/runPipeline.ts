@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { withUsageTracking } from "@/lib/ai/usageTracking";
+import { runWithAuditSource } from "@/lib/ai/auditSource";
 import { estimateCostUsd } from "@/lib/ai/costEstimate";
 import { userFacingFailureMessage } from "@/lib/ai/spendGuard";
 import { notifyAdminOfPipelineFailure } from "@/lib/notifications/adminAlert";
@@ -49,7 +50,9 @@ export async function runAuditPipeline(auditId: string): Promise<void> {
   // previously tracked nowhere at all. See usageTracking.ts for why this
   // is threaded implicitly (AsyncLocalStorage) rather than passed through
   // every stage function's signature.
-  const { usage } = await withUsageTracking(async () => {
+  const { data: sourceRow } = await supabase.from("audits").select("audit_source").eq("id", auditId).maybeSingle();
+  const auditSource = sourceRow?.audit_source === "prospect" ? "prospect" : "self";
+  const { usage } = await runWithAuditSource(auditSource, () => withUsageTracking(async () => {
   try {
     // A retry (or a run revived after a stale sweep) starts from a clean
     // slate: evidence, findings and recommendations are plain INSERTs
@@ -376,7 +379,7 @@ export async function runAuditPipeline(auditId: string): Promise<void> {
     // /admin/system; nothing pushed it to anyone.
     void notifyAdminOfPipelineFailure(auditId, message);
   }
-  });
+  }));
 
   // Real usage/cost, persisted regardless of whether the pipeline
   // ultimately succeeded or failed — tokens were spent either way (e.g.

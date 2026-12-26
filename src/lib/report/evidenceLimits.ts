@@ -44,7 +44,22 @@ function tidy(content: string): string {
 export const QUICK_AUDIT_LIMIT =
   "This is a Quick audit: it is based on your own answers only. Your website, social profiles and any screenshots, graphics or videos are read and analysed in a Deep audit.";
 
-export function summarizeEvidenceLimits(rows: EvidenceLimitRow[], max = 8, auditType: "quick" | "deep" = "deep"): string[] {
+/** For an outside-in review, which is not written to the business: "your website" becomes "their website". */
+export function toThirdPerson(line: string): string {
+  return line.replace(/\bYour\b/g, "Their").replace(/\byour\b/g, "their");
+}
+
+export function summarizeEvidenceLimits(
+  rows: EvidenceLimitRow[],
+  max = 8,
+  auditType: "quick" | "deep" = "deep",
+  source: "self" | "prospect" = "self"
+): string[] {
+  const lines = summarizeEvidenceLimitsForSelf(rows, max, auditType);
+  return source === "prospect" ? lines.map(toThirdPerson) : lines;
+}
+
+function summarizeEvidenceLimitsForSelf(rows: EvidenceLimitRow[], max: number, auditType: "quick" | "deep"): string[] {
   // A Quick audit never reads or accepts anything, so listing individual
   // "could not be read" rows would misdescribe it.
   if (auditType === "quick") return [QUICK_AUDIT_LIMIT];

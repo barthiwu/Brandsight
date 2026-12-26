@@ -57,7 +57,8 @@ export async function GET(_request: Request, { params }: RouteParams) {
       findings: findings ?? [],
       recommendations: recommendations ?? [],
       actionPlan30Day: plan?.plan_30_day ?? null,
-      evidenceLimits: summarizeEvidenceLimits(evidence ?? [], 8, audit.audit_type),
+      evidenceLimits: summarizeEvidenceLimits(evidence ?? [], 8, audit.audit_type, audit.audit_source),
+      auditSource: audit.audit_source,
       accentColor: brandRow?.accent_color ?? null,
       logo,
     })

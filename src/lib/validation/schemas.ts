@@ -119,6 +119,8 @@ export const marketingProfileSchema = z.object({
 export const createAuditSchema = z.object({
   brand_id: z.string().uuid(),
   audit_type: z.enum(["quick", "deep"]),
+  // Only admins may choose "prospect"; createAuditAction enforces that.
+  audit_source: z.enum(["self", "prospect"]).default("self"),
 });
 
 export const auditResponseSchema = z.object({

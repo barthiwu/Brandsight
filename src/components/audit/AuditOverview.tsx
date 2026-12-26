@@ -47,7 +47,7 @@ export async function AuditOverview({ auditId }: { auditId: string }) {
   return (
     <div className="flex flex-col gap-10">
       <PageHeader
-        eyebrow="Audit results"
+        eyebrow={audit.audit_source === "prospect" ? "Outside-in review" : "Audit results"}
         title={brandName ?? "Audit"}
         description={`${audit.audit_type === "deep" ? "Deep audit" : "Quick audit"} · Completed ${formatDate(audit.completed_at)}`}
         actions={
@@ -66,7 +66,7 @@ export async function AuditOverview({ auditId }: { auditId: string }) {
       />
 
       <ResultHero
-        tag={audit.audit_type === "deep" ? "Deep audit" : "Quick audit"}
+        tag={audit.audit_source === "prospect" ? "Outside-in review" : audit.audit_type === "deep" ? "Deep audit" : "Quick audit"}
         tagNote={formatDate(audit.completed_at)}
         score={audit.overall_score}
         confidence={audit.overall_confidence ?? undefined}
@@ -90,7 +90,7 @@ export async function AuditOverview({ auditId }: { auditId: string }) {
         />
       </section>
 
-      <EvidenceLimitsCard lines={summarizeEvidenceLimits(unavailableEvidence ?? [], 8, audit.audit_type)} unscored={coverage?.unscored ?? []} />
+      <EvidenceLimitsCard lines={summarizeEvidenceLimits(unavailableEvidence ?? [], 8, audit.audit_type, audit.audit_source)} unscored={coverage?.unscored ?? []} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <FindingsPanel

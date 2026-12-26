@@ -4,11 +4,29 @@ import { NormalizedContextSchema, type NormalizedContext } from "./schemas";
 import type { AuditContext } from "./context";
 import { GENDER_SKEW_OPTIONS } from "@/lib/questions/config";
 import { describeDemographic } from "@/lib/questions/audienceFormat";
+import { buildProspectInput } from "./prospectInput";
 
 const GENDER_LABELS = Object.fromEntries(GENDER_SKEW_OPTIONS.map((o) => [o.value, o.label]));
 
 /** Stage 1 — Normalize: turn raw user input into structured business context. */
 export async function runNormalizeStage(ctx: AuditContext): Promise<NormalizedContext> {
+  if (ctx.audit.audit_source === "prospect") {
+    return callStructuredStage({
+      stage: "normalize",
+      schema: NormalizedContextSchema,
+      schemaName: "normalized_context",
+      instructions: `${BASE_SYSTEM_RULES}\n\nTask: This is an outside-in review. Read the reviewer's observations below and produce a clean, structured summary in your own words for each field. Do not add facts that were not stated. Where a field says it could not be determined from public information, write "Not determinable from public information" for it: do not guess, and do not treat it as a weakness. Goals and objectives are never visible from outside, so say so plainly for that field.`,
+      input: wrapExternalData(
+        "reviewer_observations",
+        buildProspectInput({
+          brand: ctx.brand,
+          responses: ctx.responses,
+          competitorNames: ctx.competitors.map((c) => c.name),
+          socialPlatforms: ctx.socialProfiles.map((s) => s.platform),
+        })
+      ),
+    });
+  }
   const raw = [
     `Business name: ${ctx.brand.name}`,
     `Industry: ${ctx.brand.industry ?? "(not provided)"}`,

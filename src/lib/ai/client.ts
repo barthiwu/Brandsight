@@ -7,6 +7,7 @@ import { getConfiguredReasoningEffort, getConfiguredTemperature, getOpenAIClient
 import { getActiveModel, failoverFromUnavailableModel } from "./modelRegistry";
 import { isModelNotFoundError } from "./modelSelection";
 import { isBillingLimitError } from "./spendGuard";
+import { withAuditSourceRules } from "@/lib/ai/auditSource";
 
 // getOpenAIClient used to live here; re-exported so existing imports keep working.
 export { getOpenAIClient };
@@ -74,7 +75,7 @@ export async function callStructuredStage<T>(params: {
     try {
       const response = await client.responses.parse({
         model,
-        instructions: params.instructions,
+        instructions: withAuditSourceRules(params.instructions),
         input: params.input,
         text: { format: zodTextFormat(params.schema, params.schemaName) },
         ...(params.tools && params.tools.length > 0 ? { tools: params.tools } : {}),

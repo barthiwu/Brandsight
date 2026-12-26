@@ -164,14 +164,6 @@ export const AUDIT_QUESTIONS: QuestionDefinition[] = [
   { question_key: "social_profiles", section: "digital", label: "Social profiles", type: "social_list", required: false, options: SOCIAL_PLATFORM_OPTIONS, quickAudit: "optional" },
 ];
 
-export function questionsForSection(section: QuestionDefinition["section"]) {
-  return AUDIT_QUESTIONS.filter((q) => q.section === section);
-}
-
-export function requiredQuestionKeys(): string[] {
-  return AUDIT_QUESTIONS.filter((q) => q.required).map((q) => q.question_key);
-}
-
 export const AUDIT_SECTIONS: QuestionDefinition["section"][] = [
   "business",
   "objectives",
@@ -181,11 +173,96 @@ export const AUDIT_SECTIONS: QuestionDefinition["section"][] = [
   "digital",
 ];
 
+// ---------------------------------------------------------------------
+// Outside-in ("prospect") audits
+// ---------------------------------------------------------------------
+// An admin reviewing a business that did not take part can only know what
+// is public. So this question set drops everything an outsider cannot know
+// (goals, biggest challenge, budget, who runs marketing, what problem the
+// business says it solves) and turns the rest into things the reviewer
+// OBSERVED, each with a "Can't tell" answer. Unknown is stored as
+// UNKNOWN_VALUE (or left empty) and the AI treats it as missing evidence,
+// never as a weakness. The question_keys are the same ones the rest of the
+// app already understands.
+
+export type AuditSource = "self" | "prospect";
+
+export const UNKNOWN_VALUE = "unknown";
+const UNKNOWN_OPTION: QuestionOption = { value: UNKNOWN_VALUE, label: "Can't tell from outside" };
+
+export const PROSPECT_POSTING_OPTIONS: QuestionOption[] = [
+  { value: "Daily or almost daily", label: "Daily or almost daily" },
+  { value: "A few times a week", label: "A few times a week" },
+  { value: "About once a week", label: "About once a week" },
+  { value: "A few times a month", label: "A few times a month" },
+  { value: "Rarely or irregularly", label: "Rarely or irregularly" },
+  UNKNOWN_OPTION,
+];
+
+export const PROSPECT_ADS_OPTIONS: QuestionOption[] = [
+  { value: "yes", label: "Yes, I have seen their ads" },
+  { value: "none_found", label: "I could not find any ads" },
+  UNKNOWN_OPTION,
+];
+
+export const PROSPECT_QUESTIONS: QuestionDefinition[] = [
+  // --- The business (public facts) ---
+  { question_key: "business_name", section: "business", label: "Business name", type: "text", required: true, quickAudit: "required" },
+  { question_key: "industry", section: "business", label: "Industry", type: "text", required: true, quickAudit: "required" },
+  { question_key: "country", section: "business", label: "Country", type: "text", required: true, quickAudit: "required" },
+  { question_key: "business_description", section: "business", label: "What do they do?", description: "In a couple of sentences, from what you can see on their website and social pages.", type: "textarea", required: true, quickAudit: "required" },
+  { question_key: "primary_product_service", section: "business", label: "Main product or service", description: "Only if it is clear from their public material.", type: "text", required: false, quickAudit: "optional" },
+  { question_key: "city", section: "business", label: "City", type: "text", required: false, quickAudit: "optional" },
+  { question_key: "website_url", section: "business", label: "Website", type: "url", required: false, quickAudit: "optional" },
+
+  // --- Who they seem to target (an observation, never a fact) ---
+  { question_key: "ideal_customer", section: "audience", label: "Who do they seem to target?", description: "Judging by their content and wording. Leave blank if it is not clear.", type: "textarea", required: false, quickAudit: "optional" },
+  { question_key: "differentiator", section: "audience", label: "What do they say makes them different?", description: "Only what they claim publicly. Leave blank if nothing stands out.", type: "textarea", required: false, quickAudit: "optional" },
+
+  // --- What the reviewer can see ---
+  { question_key: "channels", section: "marketing", label: "Channels you can see them using", description: "Tick only what you found. Leave empty if you are not sure.", type: "multiselect", required: false, options: CHANNEL_OPTIONS, quickAudit: "optional" },
+  { question_key: "posting_frequency", section: "marketing", label: "How often do they post?", description: "Look at their most recent posts.", type: "select", required: false, options: PROSPECT_POSTING_OPTIONS, quickAudit: "optional" },
+  { question_key: "advertising_active", section: "marketing", label: "Are they running ads?", description: "For example in the Meta Ad Library, or ads you have been shown.", type: "select", required: false, options: PROSPECT_ADS_OPTIONS, quickAudit: "optional" },
+  { question_key: "content_creation_process", section: "marketing", label: "What content have you seen them post?", description: "For example project photos, reels, tips, offers.", type: "textarea", required: false, quickAudit: "optional" },
+
+  // --- Competitors and digital: same as a normal audit ---
+  { question_key: "competitors", section: "competitors", label: "Competitors", description: "Add up to 5. Entirely optional.", type: "competitor_list", required: false, maxItems: 5, quickAudit: "optional" },
+  { question_key: "digital_website_url", section: "digital", label: "Website", type: "url", required: false, quickAudit: "optional" },
+  { question_key: "social_profiles", section: "digital", label: "Social profiles", description: "Paste the prospect's public profile links. At least a website or one profile is needed.", type: "social_list", required: false, options: SOCIAL_PLATFORM_OPTIONS, quickAudit: "optional" },
+];
+
+export const PROSPECT_SECTIONS: QuestionDefinition["section"][] = ["business", "audience", "marketing", "competitors", "digital"];
+
+export function questionsFor(source: AuditSource = "self"): QuestionDefinition[] {
+  return source === "prospect" ? PROSPECT_QUESTIONS : AUDIT_QUESTIONS;
+}
+
+export function sectionsFor(source: AuditSource = "self"): QuestionDefinition["section"][] {
+  return source === "prospect" ? PROSPECT_SECTIONS : AUDIT_SECTIONS;
+}
+
+/** True when an answer means "the reviewer could not tell": empty, or the Can't tell option. */
+export function isUnknownAnswer(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  if (typeof value === "string") return value.trim() === "" || value === UNKNOWN_VALUE;
+  if (Array.isArray(value)) return value.length === 0;
+  return false;
+}
+
+export function questionsForSection(section: QuestionDefinition["section"], source: AuditSource = "self") {
+  return questionsFor(source).filter((q) => q.section === section);
+}
+
+export function requiredQuestionKeys(source: AuditSource = "self"): string[] {
+  return questionsFor(source).filter((q) => q.required).map((q) => q.question_key);
+}
+
 export function isSectionComplete(
   section: QuestionDefinition["section"],
-  answers: Record<string, unknown>
+  answers: Record<string, unknown>,
+  source: AuditSource = "self"
 ): boolean {
-  return questionsForSection(section)
+  return questionsForSection(section, source)
     .filter((q) => q.required)
     .every((q) => {
       const v = answers[q.question_key];

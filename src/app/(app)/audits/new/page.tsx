@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { isAdminEmail } from "@/lib/security/adminAuth";
 import { Card, CardBody, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
@@ -16,6 +17,10 @@ interface NewAuditPageProps {
 export default async function NewAuditPage({ searchParams }: NewAuditPageProps) {
   const { brandId } = await searchParams;
   const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const canReviewProspects = isAdminEmail(user?.email);
   const { data: brands } = await supabase.from("brands").select("id, name").order("created_at", { ascending: false });
 
   if (!brands || brands.length === 0) {
@@ -41,7 +46,7 @@ export default async function NewAuditPage({ searchParams }: NewAuditPageProps) 
           <CardDescription>Quick takes a few minutes. Deep also visits your website and competitors.</CardDescription>
         </CardHeader>
         <CardBody>
-          <NewAuditForm brands={brands} defaultBrandId={brandId} />
+          <NewAuditForm brands={brands} defaultBrandId={brandId} canReviewProspects={canReviewProspects} />
         </CardBody>
       </Card>
     </div>

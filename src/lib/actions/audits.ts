@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { isAdminEmail } from "@/lib/security/adminAuth";
 import { createAuditSchema, autosaveBatchSchema } from "@/lib/validation/schemas";
 import { RATE_LIMITS } from "@/lib/security/rateLimit";
 import { checkUsageRateLimit, resolveUsagePolicy } from "@/lib/security/usagePolicy";
@@ -41,6 +42,7 @@ export async function createAuditAction(_prev: ActionState, formData: FormData):
   const parsed = createAuditSchema.safeParse({
     brand_id: formData.get("brand_id"),
     audit_type: formData.get("audit_type"),
+    audit_source: formData.get("audit_source") ?? "self",
   });
   if (!parsed.success) return { error: "Choose a brand and an audit type." };
 
@@ -50,6 +52,13 @@ export async function createAuditAction(_prev: ActionState, formData: FormData):
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
+  // Outside-in reviews of businesses that did not take part are an admin
+  // tool. The database only stores the label; the gate lives here.
+  const source = parsed.data.audit_source;
+  if (source === "prospect" && !isAdminEmail(user.email)) {
+    return { error: "Outside-in reviews are only available to admins." };
+  }
+
   const rl = await checkUsageRateLimit(user, `audit-create:${user.id}`, RATE_LIMITS.auditCreate);
   if (!rl.allowed) return { error: "You've created a lot of audits recently. Please try again later." };
 
@@ -58,7 +67,9 @@ export async function createAuditAction(_prev: ActionState, formData: FormData):
     .insert({
       brand_id: parsed.data.brand_id,
       owner_id: user.id,
-      audit_type: parsed.data.audit_type,
+      // An outside-in review relies on public pages, so it is always a Deep audit.
+      audit_type: source === "prospect" ? "deep" : parsed.data.audit_type,
+      audit_source: source,
       status: "draft",
     })
     .select("id")
@@ -130,7 +141,7 @@ export async function submitAuditForProcessingAction(auditId: string): Promise<A
 
   const { data: audit } = await supabase
     .from("audits")
-    .select("id, owner_id, audit_type, status, brand_id")
+    .select("id, owner_id, audit_type, audit_source, status, brand_id")
     .eq("id", auditId)
     .maybeSingle();
 
@@ -139,6 +150,9 @@ export async function submitAuditForProcessingAction(auditId: string): Promise<A
   }
   if (audit.status !== "draft") {
     return { error: "This audit has already been submitted." };
+  }
+  if (audit.audit_source === "prospect" && !isAdminEmail(user.email)) {
+    return { error: "Outside-in reviews are only available to admins." };
   }
 
   // Admins and accounts an admin marked unlimited skip the cap entirely;
@@ -189,9 +203,20 @@ export async function submitAuditForProcessingAction(auditId: string): Promise<A
   // field, Business name included, on a real Quick Audit submission.
   const answers = buildAnswersWithBrandPrefill(brand, savedAnswers);
 
-  const issues = validateAuditReadiness(audit.audit_type, answers);
+  const issues = validateAuditReadiness(audit.audit_type, answers, audit.audit_source);
   if (issues.length > 0) {
     return { error: `Please complete all required fields: ${issues.map((i) => i.message).join(" ")}` };
+  }
+
+  // A review of someone else's business needs something public to read.
+  if (audit.audit_source === "prospect") {
+    const { count: socialCount } = await supabase
+      .from("social_profiles")
+      .select("id", { count: "exact", head: true })
+      .eq("brand_id", audit.brand_id);
+    if (!brand?.website_url?.trim() && (socialCount ?? 0) === 0) {
+      return { error: "Add the prospect's website or at least one social profile link. Without public material there is nothing to review." };
+    }
   }
 
   const { error } = await supabase.from("audits").update({ status: "ready" }).eq("id", auditId).eq("status", "draft");

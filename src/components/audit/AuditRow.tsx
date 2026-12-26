@@ -20,6 +20,8 @@ export interface AuditRowData {
   status: string;
   score: number | null;
   createdAt: string;
+  /** "prospect" = an admin's outside-in review. */
+  source?: "self" | "prospect";
 }
 
 /** One audit in a list: score ring (or status), brand, type and date, and the band. */
@@ -37,7 +39,14 @@ export function AuditRow({ audit }: { audit: AuditRowData }) {
         </span>
       )}
       <div className="min-w-0 flex-1">
-        <p className="truncate font-medium text-(--color-text)">{audit.brandName}</p>
+        <p className="flex items-center gap-2 font-medium text-(--color-text)">
+          <span className="truncate">{audit.brandName}</span>
+          {audit.source === "prospect" && (
+            <span className="shrink-0 rounded-full border border-(--color-border) bg-(--color-bg) px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-(--color-text-secondary)">
+              Prospect
+            </span>
+          )}
+        </p>
         <p className="text-xs text-(--color-text-secondary)">
           {audit.auditType === "deep" ? "Deep audit" : "Quick audit"} · {formatDate(audit.createdAt)}
         </p>

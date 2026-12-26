@@ -59,14 +59,19 @@ export default async function AuditPage({ params }: AuditPageProps) {
       <div className="flex flex-col gap-6">
         <PageHeader
           title={brand?.name ?? "Your audit"}
-          eyebrow={audit.audit_type === "deep" ? "Deep audit" : "Quick audit"}
-          description="Answer a few questions about the business. Your answers save as you go, so you can leave and come back."
+          eyebrow={audit.audit_source === "prospect" ? "Outside-in review" : audit.audit_type === "deep" ? "Deep audit" : "Quick audit"}
+          description={
+            audit.audit_source === "prospect"
+              ? "Fill in only what you can see from public information. Choose Can't tell, or leave a field empty, when you are not sure: unknowns are never held against the business."
+              : "Answer a few questions about the business. Your answers save as you go, so you can leave and come back."
+          }
           back={{ href: "/audits", label: "Back to audits" }}
         />
         <OnboardingWizard
           auditId={auditId}
           brandId={audit.brand_id}
           auditType={audit.audit_type}
+          auditSource={audit.audit_source}
           initialAnswers={initialAnswers}
           websiteUrl={brand?.website_url ?? null}
           competitors={competitors ?? []}

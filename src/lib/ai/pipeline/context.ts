@@ -146,11 +146,17 @@ export function buildEvidenceRows(ctx: AuditContext): {
     content: string | null,
     source_reference: string | null = null
   ) => {
+    // In an outside-in review nothing was supplied by the business: the
+    // reviewer uploaded and described everything.
+    const text =
+      ctx.audit.audit_source === "prospect" && content
+        ? content.replace(/\bthe owner\b/gi, (m) => (m[0] === "T" ? "The reviewer" : "the reviewer"))
+        : content;
     rows.push({
       dimension,
       source_type,
       source_reference,
-      content,
+      content: text,
       evidence_status,
       confidence: evidence_status === "observed" ? "high" : evidence_status === "provided" ? "medium" : "low",
     });

@@ -26,7 +26,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
     supabase.from("brands").select("*", { count: "exact", head: true }),
     supabase
       .from("audits")
-      .select("id, audit_type, status, overall_score, created_at, brands(name)")
+      .select("id, audit_type, audit_source, status, overall_score, created_at, brands(name)")
       .order("created_at", { ascending: false })
       .limit(5),
     supabase.from("audits").select("*", { count: "exact", head: true }),
@@ -86,6 +86,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
                       id: audit.id,
                       brandName: (audit as unknown as { brands: { name: string } | null }).brands?.name ?? "Untitled brand",
                       auditType: audit.audit_type,
+                      source: audit.audit_source,
                       status: audit.status,
                       score: audit.overall_score,
                       createdAt: audit.created_at,
